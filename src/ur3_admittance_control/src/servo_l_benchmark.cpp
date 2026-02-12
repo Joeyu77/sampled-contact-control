@@ -132,3 +132,11 @@ int main() {
     }
     return 0;
 }
+
+/*
+
+cd ~/artc_robotics_ws/build
+make servo_l_benchmark
+./servo_l_benchmark
+
+*/

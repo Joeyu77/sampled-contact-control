@@ -46,6 +46,9 @@ target_link_libraries(optimized_controller ${RTDE_LIBS})
 add_executable(simple_controller src/simple_controller.cpp)
 target_link_libraries(simple_controller ${RTDE_LIBS})
 
+add_executable(controller_v3 src/controller_v3.cpp)
+target_link_libraries(controller_v3 ${RTDE_LIBS})
+
 
 # --- B. UNIT TESTS & TOOLS ---
 

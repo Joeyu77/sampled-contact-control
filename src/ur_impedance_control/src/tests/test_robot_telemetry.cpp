@@ -1,80 +1,80 @@
-#include "UR3Transport.hpp"
+#include <ur_rtde/rtde_receive_interface.h>
 #include <iostream>
 #include <vector>
-#include <numeric> // For std::accumulate
+#include <numeric>
 #include <thread>
 #include <iomanip>
+#include <cmath>
 
 /**
- * @brief Phase 2 Test: Telemetry & Connection Stability.
- * Validates that we can read data at ~125Hz without packet loss.
+ * @brief Phase 1 Test: Telemetry & Connection Stability for UR16e.
+ * This version uses direct RTDE calls to avoid RobotState member naming conflicts.
  */
+using namespace ur_rtde;
+
 int main() {
     // Robot Configuration
     std::string robot_ip = "192.168.7.10";
     
-    std::cout << "=== Phase 2: Telemetry & Connection Stability Test ===" << std::endl;
+    std::cout << "=== Phase 1: UR16e Telemetry & Connection Stability Test ===" << std::endl;
 
-    // 1. Initialize Connection
-    UR3Transport robot(robot_ip);
+    try {
+        // 1. Initialize Connection
+        RTDEReceiveInterface rtde_rx(robot_ip);
+        std::cout << "[SUCCESS] Connected to " << robot_ip << std::endl;
 
-    std::cout << "Starting data collection loop (approx. 5 seconds)..." << std::endl;
-    std::cout << "NOTE: Please verify that robot values change when manually moved." << std::endl;
-
-    std::vector<double> time_intervals;
-    auto last_time = std::chrono::steady_clock::now();
-    int sample_count = 600; // 600 samples @ 125Hz approx 4.8s
-
-    // 2. Data Collection Loop
-    for (int i = 0; i < sample_count; ++i) {
-        // Read data from hardware
-        RobotState state = robot.getLatestState();
+        std::cout << "Starting data collection loop (approx. 5 seconds)..." << std::endl;
         
-        // Calculate dt (time since last frame)
-        auto now = std::chrono::steady_clock::now();
-        std::chrono::duration<double> elapsed = now - last_time;
-        
-        // Skip the first frame for dt calculation (warmup)
-        if (i > 0) {
-            time_intervals.push_back(elapsed.count());
+        std::vector<double> time_intervals;
+        auto last_time = std::chrono::steady_clock::now();
+        int sample_count = 500; 
+
+        // 2. Data Collection Loop
+        for (int i = 0; i < sample_count; ++i) {
+            // Read Pose (x, y, z, rx, ry, rz)
+            std::vector<double> tcp_pose = rtde_rx.getActualTCPPose();
+            // Read Force (fx, fy, fz, tx, ty, tz)
+            std::vector<double> tcp_force = rtde_rx.getActualTCPForce();
+            
+            auto now = std::chrono::steady_clock::now();
+            std::chrono::duration<double> elapsed = now - last_time;
+            
+            if (i > 0) {
+                time_intervals.push_back(elapsed.count());
+            }
+            last_time = now;
+
+            // Print status every 100 frames
+            if (i % 100 == 0) {
+                std::cout << "Frame [" << std::setw(3) << i << "] "
+                          << "| Z-Pos: " << std::fixed << std::setprecision(4) << tcp_pose[2] << " m "
+                          << "| Fz: " << std::setw(6) << std::setprecision(2) << tcp_force[2] << " N "
+                          << "| Tz: " << std::setw(6) << std::setprecision(2) << tcp_force[5] << " Nm" << std::endl;
+            }
+            
+            // Native UR control runs at 2ms or 8ms. We use 8ms for this stability test.
+            std::this_thread::sleep_for(std::chrono::milliseconds(8));
         }
-        last_time = now;
 
-        // Print status every 100 frames (approx. every 0.8s) to show it's alive
-        if (i % 100 == 0) {
-            std::cout << "Frame " << std::setw(3) << i 
-                      << " | TCP Z: " << std::fixed << std::setprecision(4) << state.tcp_pos.z() 
-                      << " | Base Joint (q0): " << state.q(0) << std::endl;
+        // 3. Statistical Analysis
+        double sum = std::accumulate(time_intervals.begin(), time_intervals.end(), 0.0);
+        double avg_dt = sum / time_intervals.size();
+        double freq = 1.0 / avg_dt;
+
+        std::cout << "\n=== Connection Quality Report ===" << std::endl;
+        std::cout << "Average Time Step: " << std::fixed << std::setprecision(6) << avg_dt << " s" << std::endl;
+        std::cout << "Measured Frequency: " << std::setprecision(2) << freq << " Hz" << std::endl;
+
+        // 4. Verification Logic
+        if (freq > 110.0 && freq < 140.0) {
+            std::cout << "[PASS] Telemetry is stable at ~125Hz." << std::endl;
+        } else {
+            std::cout << "[WARNING] Unstable frequency detected. Check network." << std::endl;
         }
-        
-        // Sync to roughly 125Hz (8ms period)
-        // Note: Real-time loop control will be stricter in Phase 4.
-        std::this_thread::sleep_for(std::chrono::milliseconds(8));
-    }
 
-    // 3. Statistical Analysis
-    if (time_intervals.empty()) {
-        std::cerr << "[FAIL] No data collected!" << std::endl;
+    } catch (std::exception& e) {
+        std::cerr << "[FAIL] Could not connect to robot: " << e.what() << std::endl;
         return 1;
-    }
-
-    double sum = std::accumulate(time_intervals.begin(), time_intervals.end(), 0.0);
-    double avg_dt = sum / time_intervals.size();
-    double freq = 1.0 / avg_dt;
-
-    std::cout << "\n=== Report: Connection Quality ===" << std::endl;
-    std::cout << "Average Time Step (dt): " << avg_dt << " s" << std::endl;
-    std::cout << "Estimated Frequency:    " << freq << " Hz" << std::endl;
-
-    // 4. Pass/Fail Criteria
-    // UR3 usually runs RTDE at 125Hz (dt=0.008s) or 500Hz.
-    // We accept if it is stable around 125Hz (allowing slight OS jitter).
-    if (avg_dt > 0.005 && avg_dt < 0.012) { 
-        std::cout << "[PASS] Communication frequency is stable (~125Hz)." << std::endl;
-        std::cout << ">>> Phase 2 Complete. Ready for Mapping Logic. <<<" << std::endl;
-    } else {
-        std::cout << "[WARNING] Frequency is outside expected range (Target: 125Hz)." << std::endl;
-        std::cout << "       Please check network connection or robot controller settings." << std::endl;
     }
 
     return 0;

@@ -7,13 +7,6 @@ project(ur_impedance_control)
 set(CMAKE_CXX_STANDARD 14)
 add_definitions("-Wall -Wextra")
 
-# ==========================================
-# 0. OUTPUT CONFIGURATION (IMPORTANT)
-# ==========================================
-# Automatically place all compiled executables into the 'run' folder
-# located at: ~/artc_robotics_ws/run
-# Logic: Go up two levels from src/ur_impedance_control to workspace root
-set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/../../run)
 
 # ==========================================
 # 1. FIND DEPENDENCIES

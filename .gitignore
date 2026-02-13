@@ -1,10 +1,4 @@
 build/
-devel/
-install/
-log/
-.catkin_workspace
-.vscode/
-build/
-run/
 .vscode/
 __pycache__/
+*.swp

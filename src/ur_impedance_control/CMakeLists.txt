@@ -1,12 +1,13 @@
 cmake_minimum_required(VERSION 3.5)
 
-# [CHANGE] Updated project name to reflect the folder rename
+# Project Name: Universal Robots Impedance/Admittance Control Suite
 project(ur_impedance_control)
 
-# Use C++14 standard
+# C++ Standard: C++14 is required for ur_rtde compatibility
 set(CMAKE_CXX_STANDARD 14)
-add_definitions("-Wall -Wextra")
 
+# Compiler Flags: Enable warnings to catch potential errors
+add_definitions("-Wall -Wextra")
 
 # ==========================================
 # 1. FIND DEPENDENCIES
@@ -16,70 +17,88 @@ find_package(ur_rtde REQUIRED)
 find_package(Threads REQUIRED)
 
 # ==========================================
-# 2. INCLUDE DIRECTORIES
+# 2. INCLUDE DIRECTORIES (CRITICAL)
 # ==========================================
+# This ensures CMake looks in your 'include' folder for 'ur16e_kinematics.hpp'
 include_directories(
   ${CMAKE_CURRENT_SOURCE_DIR}/include
   ${EIGEN3_INCLUDE_DIRS}
   /usr/include/eigen3
 )
 
-# Define library variable for cleaner linking
+# Shared library variable for cleaner linking
+# Links against ur_rtde and system threading libraries
 set(RTDE_LIBS ur_rtde::rtde Threads::Threads)
 
 # ==========================================
 # 3. EXECUTABLE TARGETS
 # ==========================================
 
-# --- A. PRODUCTION CONTROLLERS ---
+# --- A. MAIN CONTROLLERS ---
 
-# [MILESTONE V2] The Stable, Overdamped Controller
-# Features: No oscillation, Z-axis fix, Soft feel, Command Deadband.
-add_executable(controller_v2_overdamped src/controller_v2_overdamped.cpp)
-target_link_libraries(controller_v2_overdamped ${RTDE_LIBS})
-
-# [DEV / LAB] The Optimization Sandbox
-# Use this target to test new features before merging.
+# [TARGET] Optimized Controller (The Final Version)
+# Uses: ur16e_kinematics.hpp (Header-only), Software Gravity Comp, DLS
 add_executable(optimized_controller src/optimized_controller.cpp)
 target_link_libraries(optimized_controller ${RTDE_LIBS})
 
-# [LEGACY] The Original Simple Controller
-# Basic mass-spring-damper implementation.
-add_executable(simple_controller src/simple_controller.cpp)
-target_link_libraries(simple_controller ${RTDE_LIBS})
-
-# [MILESTONE V33] The Silky Smooth Controller (Admittance)
-# Features: High Damping (B=350), Smart Integral, Zero Overshoot.
+# [LEGACY] V33 Silky Smooth Controller
 add_executable(controller_v3 src/controller_v3.cpp)
 target_link_libraries(controller_v3 ${RTDE_LIBS})
 
+# [LEGACY] V2 Overdamped Controller
+add_executable(controller_v2_overdamped src/controller_v2_overdamped.cpp)
+target_link_libraries(controller_v2_overdamped ${RTDE_LIBS})
 
-# --- B. UNIT TESTS & TOOLS ---
+# [LEGACY] Simple Mass-Spring-Damper
+add_executable(simple_controller src/simple_controller.cpp)
+target_link_libraries(simple_controller ${RTDE_LIBS})
 
-# 1. Math Offline (Logic check, no robot)
-add_executable(test_math_offline src/tests/test_math_offline.cpp)
-target_link_libraries(test_math_offline Threads::Threads)
 
-# 2. Sensor Drift Recorder (Measure ghost forces)
-add_executable(test_sensor_drift src/tests/test_sensor_drift.cpp)
-target_link_libraries(test_sensor_drift ${RTDE_LIBS})
+# --- B. VERIFICATION SUITE (Phases 1-7) ---
 
-# 3. Robot Telemetry (Connection test)
-add_executable(test_robot_telemetry src/tests/test_robot_telemetry.cpp)
-target_link_libraries(test_robot_telemetry ${RTDE_LIBS})
+# [PHASE 1] Connection & Telemetry
+add_executable(test_1_telemetry src/tests/test_1_telemetry.cpp)
+target_link_libraries(test_1_telemetry ${RTDE_LIBS})
 
-# 4. Drag and Return (Virtual spring test)
+# [PHASE 2] Sensor Zeroing
+add_executable(test_2_sensor_zero src/tests/test_2_sensor_zero.cpp)
+target_link_libraries(test_2_sensor_zero ${RTDE_LIBS})
+
+# [PHASE 3] Admittance Logic
+add_executable(test_3_admittance_logic src/tests/test_3_admittance_logic.cpp)
+target_link_libraries(test_3_admittance_logic ${RTDE_LIBS})
+
+# [PHASE 4] Coordinate Mapping
+add_executable(test_4_coordinate_mapping src/tests/test_4_coordinate_mapping.cpp)
+target_link_libraries(test_4_coordinate_mapping ${RTDE_LIBS})
+
+# [PHASE 5] Gravity Drift Check
+add_executable(test_5_gravity_compensation src/tests/test_5_gravity_compensation.cpp)
+target_link_libraries(test_5_gravity_compensation ${RTDE_LIBS})
+
+# [PHASE 6] Auto Gravity Check
+add_executable(test_6_gravity_closure src/tests/test_6_gravity_closure.cpp)
+target_link_libraries(test_6_gravity_closure ${RTDE_LIBS})
+
+# [PHASE 7] Hardware Force Logic Reset (The Fixer)
+add_executable(test_7_force_reset src/tests/test_7_force_reset.cpp)
+target_link_libraries(test_7_force_reset ${RTDE_LIBS})
+
+
+# --- C. UTILITIES ---
+
+# Virtual Spring Test
 add_executable(test_drag_and_return src/tests/test_drag_and_return.cpp)
 target_link_libraries(test_drag_and_return ${RTDE_LIBS})
 
-# 5. Complex Simulation (Model simulation)
+# Simulation
 add_executable(test_complex_simulation src/tests/test_complex_simulation.cpp)
 target_link_libraries(test_complex_simulation ${RTDE_LIBS})
 
-# 6. Parameter Tuning Tool
+# Tuning
 add_executable(test_parameter_tuning src/tests/test_parameter_tuning.cpp)
 target_link_libraries(test_parameter_tuning ${RTDE_LIBS})
 
-# 7. Benchmark (Standard ServoL Comparison)
+# Benchmark
 add_executable(servo_l_benchmark src/servo_l_benchmark.cpp)
 target_link_libraries(servo_l_benchmark ${RTDE_LIBS})

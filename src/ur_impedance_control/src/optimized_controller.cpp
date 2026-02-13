@@ -1,25 +1,19 @@
 /**
  * ================================================================================================
- * PROJECT: UR3 ADMITTANCE V33 - SILKY & NO OVERSHOOT
- * AUTHOR:  Artc Robotics
- * * * * USER REQUEST:
- * "Fix overshoot. Make return slower and silky smooth."
- * * * * SOLUTION:
- * 1. HIGH DAMPING (B=350): Creates a "honey-like" viscosity. Natural, slow deceleration.
- * 2. SMART INTEGRAL: Only activates when robot is NEAR (<4cm) and SLOW. Prevents windup/overshoot.
- * 3. OUTPUT SMOOTHING: Adds a low-pass filter to velocity, removing any jerkiness.
- * 4. RETAINS: Noise filters (Alpha=0.05) and Deadzone (15N) for your specific hardware.
+ * PROJECT: UR16e 6D ADMITTANCE (Z-AXIS DROOP FIX)
+ * AUTHOR: Artc Robotics
+ * * DIAGNOSIS:
+ * - Robot sags -40mm in Z. This means Gravity Comp is too weak.
+ * - Missing Force = K_pos * Error = 100 * 0.04 = 4.0 N.
+ * * FIX APPLIED:
+ * 1. INCREASED tool_mass (0.6 -> 1.0): Physically accounts for the missing 4N.
+ * 2. UNLEASHED Integral (Limit 6N -> 15N): Allows I-term to generate enough lift.
+ * 3. TUNED Damping (B=400): Keeps it stable despite higher mass.
  * ================================================================================================
  */
 
-#include "UR3Transport.hpp"
-#include "TaskJointMapping.hpp"
-#include "UR3Kinematics.hpp"
-#include "FramesMath.hpp"
-#include <ur_rtde/rtde_control_interface.h>
 #include <ur_rtde/rtde_receive_interface.h>
-#include <Eigen/Dense>
-#include <Eigen/Geometry>
+#include <ur_rtde/rtde_control_interface.h>
 #include <iostream>
 #include <thread>
 #include <vector>
@@ -28,58 +22,25 @@
 #include <algorithm>
 #include <csignal>
 #include <atomic>
+#include <Eigen/Dense>
+#include <Eigen/Geometry>
+
+#include "ur16e_kinematics.hpp" 
 
 using namespace ur_rtde;
 
 std::atomic<bool> g_running(true);
 void signal_handler(int signum) {
     g_running = false;
-    std::cout << "\n[STOP] Stopping...\n";
+    std::cout << "\n[STOP] Signal received.\n";
 }
 
-struct Config {
-    // --- PHYSICS PARAMETERS ---
-    double M_pos = 15.0;     
-    double K_pos = 100.0;     
-    
-    // [ADJUSTED] DAMPING (150 -> 350)
-    // This is the key to "Slow & Silky". 
-    // It physically limits the return speed and prevents bouncing.
-    double B_pos_xy = 350.0;     
-    double B_pos_z  = 380.0; 
-
-    // --- NOISE HANDLING ---
-    double deadzone_force = 15.0; 
-    double filter_alpha = 0.05; // Keep heavy filter for input noise
-
-    // --- PRECISION RETURN ---
-    // [ADJUSTED] Lower Integral Gain (40 -> 25)
-    // A gentle push at the end, not a shove.
-    double Ki_pos = 25.0;    
-
-    // Rotational
-    double M_rot = 2.0;      
-    double K_rot = 20.0;     
-    double B_rot = 30.0;     
-    double deadzone_torque = 2.0; 
-
-    // Safety
-    double max_lin_speed = 0.5;   
-    double max_rot_speed = 1.0;   
-    double workspace_limit = 0.35;
-    
-    double correction_gain = 0.5; 
-};
-
-const double DT = 0.008; 
-const double LOOKAHEAD_TIME = 0.1; 
-const double SERVO_GAIN = 300;     
-
-// --- Helper Functions ---
-Eigen::Quaterniond rotVecToQuat(const Eigen::Vector3d& rot_vec) {
-    double angle = rot_vec.norm();
-    if (angle < 1e-6) return Eigen::Quaterniond::Identity();
-    return Eigen::Quaterniond(Eigen::AngleAxisd(angle, rot_vec.normalized()));
+// --- MATH HELPERS ---
+Eigen::Matrix3d rvToMatrix(const std::vector<double>& rv) {
+    double angle = std::sqrt(rv[0]*rv[0] + rv[1]*rv[1] + rv[2]*rv[2]);
+    if (angle < 1e-6) return Eigen::Matrix3d::Identity();
+    Eigen::Vector3d axis(rv[0]/angle, rv[1]/angle, rv[2]/angle);
+    return Eigen::AngleAxisd(angle, axis).toRotationMatrix();
 }
 
 Eigen::Quaterniond integrateQuat(const Eigen::Quaterniond& q, const Eigen::Vector3d& w, double dt) {
@@ -91,186 +52,206 @@ Eigen::Quaterniond integrateQuat(const Eigen::Quaterniond& q, const Eigen::Vecto
     return q_new.normalized();
 }
 
+Eigen::VectorXd solveDLS(const Eigen::MatrixXd& J, const Eigen::VectorXd& twist) {
+    Eigen::MatrixXd J_t = J.transpose();
+    Eigen::MatrixXd JJt = J * J_t;
+    double manipulability = std::sqrt(JJt.determinant());
+    double lambda = (manipulability < 0.01) ? 0.1 : 0.01; 
+    Eigen::MatrixXd I = Eigen::MatrixXd::Identity(6,6);
+    return J_t * (JJt + lambda*lambda*I).inverse() * twist;
+}
+
+// =================================================================================
+// CONTROLLER CONFIGURATION (AGGRESSIVE Z-FIX)
+// =================================================================================
+struct Config {
+    double dt = 0.008; 
+
+    // --- PHYSICS ---
+    double M_pos = 10.0;     
+    double B_pos = 400.0;    // High damping for stability
+    double K_pos = 100.0;    
+    
+    // [FIX 1] Stronger Integral Gain
+    // Increased from 5.0 to 15.0 to aggressively pull Z back to 0
+    double Ki_pos = 15.0;    
+
+    double M_rot = 3.0;      
+    double B_rot = 50.0;     
+    double K_rot = 20.0;     
+
+    // --- HARDWARE & GRAVITY ---
+    // [FIX 2] INCREASED MASS (Critical)
+    // 0.6kg was too light, causing the -40mm sag.
+    // 1.0kg will provide ~4N extra upward lift naturally.
+    double tool_mass = 1.0; 
+    
+    double deadzone = 2.5;    
+    double filter_alpha = 0.08; 
+
+    // --- LIMITS ---
+    double max_lin_vel = 0.25;
+    double max_rot_vel = 0.5;
+    double workspace_r = 0.30;
+    
+    // [FIX 3] INTEGRAL CLAMP UNLEASHED
+    // Increased from 6.0N to 15.0N.
+    // This allows the integrator to hold up to 1.5kg of uncompensated weight.
+    double max_integral_force = 15.0; 
+
+    double servo_lookahead = 0.1;
+    double servo_gain = 300.0;
+};
+
 int main() {
-    std::string ip = "192.168.7.10";
+    Config cfg;
+    std::string ip = "192.168.7.10"; 
     std::signal(SIGINT, signal_handler);
+    UR16eKinematics kin_solver;
 
     try {
         RTDEReceiveInterface rtde_rx(ip);
         RTDEControlInterface rtde_tx(ip);
-        Config cfg;
 
-        std::cout << ">>> V33: SILKY SMOOTH & NO OVERSHOOT <<<" << std::endl;
-        
-        // 1. Bias Calibration
-        std::cout << "[INIT] Calibrating Sensor Bias..." << std::endl;
-        Eigen::Vector3d f_bias = Eigen::Vector3d::Zero();
-        Eigen::Vector3d t_bias = Eigen::Vector3d::Zero();
-        for (int i = 0; i < 250; ++i) { 
-            std::vector<double> ft = rtde_rx.getActualTCPForce();
-            f_bias += Eigen::Vector3d(ft[0], ft[1], ft[2]);
-            t_bias += Eigen::Vector3d(ft[3], ft[4], ft[5]);
-            std::this_thread::sleep_for(std::chrono::milliseconds(8));
-        }
-        f_bias /= 250.0;
-        t_bias /= 250.0;
-        std::cout << "[INIT] Bias Captured." << std::endl;
+        std::cout << ">>> UR16e Z-AXIS FIX CONTROLLER <<<" << std::endl;
+        std::cout << "[CONFIG] Mass=1.0kg | Ki=15.0 | I-Limit=15N" << std::endl;
 
-        // Init State
+        // FORCE RESET
+        std::cout << "[INIT] Forcing Payload to 0.0kg..." << std::endl;
+        rtde_tx.setPayload(0.0, {0.0, 0.0, 0.0}); 
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+
+        // ZERO SENSOR
+        std::cout << "[INIT] Zeroing Sensor (DO NOT TOUCH)..." << std::endl;
+        rtde_tx.zeroFtSensor();
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+
+        // INITIALIZE STATE
         std::vector<double> start_tcp = rtde_rx.getActualTCPPose();
         Eigen::Vector3d p_home(start_tcp[0], start_tcp[1], start_tcp[2]);
+        
+        Eigen::Vector3d rot_vec_start(start_tcp[3], start_tcp[4], start_tcp[5]);
+        double angle = rot_vec_start.norm();
+        Eigen::Quaterniond q_home = (angle > 1e-6) ? 
+            Eigen::Quaterniond(Eigen::AngleAxisd(angle, rot_vec_start.normalized())) : 
+            Eigen::Quaterniond::Identity();
+
         Eigen::Vector3d p_virt = p_home;
-        Eigen::Vector3d v_lin = Eigen::Vector3d::Zero();
-        Eigen::Vector3d v_lin_smooth = Eigen::Vector3d::Zero(); // For output smoothing
-        Eigen::Vector3d error_sum = Eigen::Vector3d::Zero();
-
-        Eigen::Vector3d rot_start(start_tcp[3], start_tcp[4], start_tcp[5]);
-        Eigen::Quaterniond q_home = rotVecToQuat(rot_start);
         Eigen::Quaterniond q_virt = q_home;
+        Eigen::Vector3d v_lin = Eigen::Vector3d::Zero();
         Eigen::Vector3d w_ang = Eigen::Vector3d::Zero();
+        
+        Eigen::Vector3d p_error_sum = Eigen::Vector3d::Zero();
+        Eigen::Vector3d f_filtered = Eigen::Vector3d::Zero();
+        Eigen::Vector3d t_filtered = Eigen::Vector3d::Zero();
 
-        Eigen::Vector3d F_filtered = Eigen::Vector3d::Zero();
-        Eigen::Vector3d T_filtered = Eigen::Vector3d::Zero();
+        std::vector<double> q_curr_vec = rtde_rx.getActualQ();
+        Eigen::VectorXd q_target = Eigen::Map<Eigen::VectorXd>(q_curr_vec.data(), 6);
 
-        std::vector<double> current_q = rtde_rx.getActualQ();
-        Eigen::VectorXd q_target_eigen = Eigen::Map<Eigen::VectorXd>(current_q.data(), 6);
-
-        std::cout << ">>> READY. Push it. Return will be slow and linear. <<<" << std::endl;
+        std::cout << ">>> READY. MONITOR Z-ERROR BELOW. <<<" << std::endl;
 
         while (g_running) {
-            auto t_start = std::chrono::steady_clock::now();
+            auto t0 = std::chrono::steady_clock::now();
 
-            // A. Inputs
-            std::vector<double> raw_ft = rtde_rx.getActualTCPForce();
-            std::vector<double> actual_q_vec = rtde_rx.getActualQ();
-            std::vector<double> tcp = rtde_rx.getActualTCPPose();
+            // 1. SENSE
+            std::vector<double> ft_raw = rtde_rx.getActualTCPForce();
+            std::vector<double> tcp_pose = rtde_rx.getActualTCPPose();
+            std::vector<double> q_actual = rtde_rx.getActualQ();
             
-            Eigen::Vector3d p_real(tcp[0], tcp[1], tcp[2]);
-            Eigen::Quaterniond q_real = rotVecToQuat(Eigen::Vector3d(tcp[3], tcp[4], tcp[5]));
-            
-            // B. Signal Processing (Input Filter)
-            Eigen::Vector3d F_raw(raw_ft[0], raw_ft[1], raw_ft[2]);
-            Eigen::Vector3d T_raw(raw_ft[3], raw_ft[4], raw_ft[5]);
+            // 2. GRAVITY COMP
+            Eigen::Matrix3d R_curr = rvToMatrix({tcp_pose[3], tcp_pose[4], tcp_pose[5]});
+            Eigen::Vector3d G_base(0, 0, -cfg.tool_mass * 9.81);
+            Eigen::Vector3d G_tool = R_curr.transpose() * G_base;
 
-            F_filtered = cfg.filter_alpha * (F_raw - f_bias) + (1.0 - cfg.filter_alpha) * F_filtered;
-            T_filtered = cfg.filter_alpha * (T_raw - t_bias) + (1.0 - cfg.filter_alpha) * T_filtered;
+            Eigen::Vector3d F_raw(ft_raw[0], ft_raw[1], ft_raw[2]);
+            Eigen::Vector3d T_raw(ft_raw[3], ft_raw[4], ft_raw[5]);
 
-            Eigen::Vector3d F_active, T_active;
-            bool user_pushing = false;
+            Eigen::Vector3d F_net = F_raw - G_tool; 
+            Eigen::Vector3d T_net = T_raw; 
 
-            if (F_filtered.norm() > cfg.deadzone_force) {
-                F_active = F_filtered.normalized() * (F_filtered.norm() - cfg.deadzone_force);
-                user_pushing = true;
-            } else {
-                F_active = Eigen::Vector3d::Zero();
+            // 3. FILTER
+            f_filtered = cfg.filter_alpha * F_net + (1.0 - cfg.filter_alpha) * f_filtered;
+            t_filtered = cfg.filter_alpha * T_net + (1.0 - cfg.filter_alpha) * t_filtered;
+
+            bool user_is_pushing = (f_filtered.norm() > cfg.deadzone);
+            if (!user_is_pushing) f_filtered.setZero();
+            if (t_filtered.norm() < 1.0) t_filtered.setZero();
+
+            // 4. PHYSICS ENGINE
+            Eigen::Vector3d p_err = p_virt - p_home;
+
+            // INTEGRATOR LOGIC
+            // We ALWAYS integrate to fix the droop, unless pushing very hard
+            if (f_filtered.norm() < 15.0) { 
+                p_error_sum += p_err * cfg.dt;
             }
 
-            if (T_filtered.norm() > cfg.deadzone_torque) {
-                T_active = T_filtered.normalized() * (T_filtered.norm() - cfg.deadzone_torque);
-            } else {
-                T_active = Eigen::Vector3d::Zero();
+            // ANTI-WINDUP
+            double current_integral_force = (p_error_sum * cfg.Ki_pos).norm();
+            if (current_integral_force > cfg.max_integral_force) {
+                p_error_sum = p_error_sum * (cfg.max_integral_force / current_integral_force);
             }
-
-            // C. Physics Engine
-            Eigen::Vector3d dist_err = p_virt - p_home;
-            double dist_mag = dist_err.norm();
-            double speed_mag = v_lin.norm();
-
-            // ============================================================
-            // SMART INTEGRAL (Stop-and-Push Logic)
-            // ============================================================
-            if (!user_pushing) {
-                // Only integrate if:
-                // 1. Close to home (< 4cm)
-                // 2. Moving very slowly (< 1cm/s) -> Means spring force died out
-                if (dist_mag < 0.04 && speed_mag < 0.01) {
-                    error_sum += dist_err * DT;
-                    // Cap at 20N (Just enough to break 15N deadzone + 5N margin)
-                    if (error_sum.norm() > 0.8) error_sum = error_sum.normalized() * 0.8;
-                } else {
-                    // While moving back, integral is ZERO. 
-                    // This prevents accumulating energy that causes overshoot.
-                    error_sum.setZero();
-                }
-            } else {
-                error_sum.setZero(); 
-            }
-
-            Eigen::Vector3d F_spring   = -cfg.K_pos * dist_err;
-            Eigen::Vector3d F_integral = -cfg.Ki_pos * error_sum; 
             
-            // High Damping (Natural braking)
-            Eigen::Vector3d F_damp;
-            F_damp.x() = -cfg.B_pos_xy * v_lin.x();
-            F_damp.y() = -cfg.B_pos_xy * v_lin.y();
-            F_damp.z() = -cfg.B_pos_z  * v_lin.z();
-
-            Eigen::Vector3d acc_lin = (F_active + F_spring + F_damp + F_integral) / cfg.M_pos;
-            Eigen::Vector3d v_target = v_lin + acc_lin * DT;
+            // DYNAMICS
+            Eigen::Vector3d acc_lin = (f_filtered 
+                                     - cfg.B_pos * v_lin 
+                                     - cfg.K_pos * p_err 
+                                     - cfg.Ki_pos * p_error_sum) / cfg.M_pos;
             
-            // [REMOVED] v_lin *= 0.95; -> Removed artificial decay for smoother feel
-
-            // [NEW] Output Smoothing (The Silky Filter)
-            // Blends new velocity with old velocity to round off sharp edges.
-            v_lin_smooth = 0.2 * v_target + 0.8 * v_lin_smooth;
-            v_lin = v_lin_smooth;
-
-            p_virt += v_lin * DT;
+            v_lin += acc_lin * cfg.dt;
 
             // Rotation
-            Eigen::Quaterniond q_diff = q_home * q_virt.inverse();
-            Eigen::AngleAxisd aa(q_diff);
-            double angle = aa.angle();
-            if (angle > M_PI) angle -= 2*M_PI; else if (angle < -M_PI) angle += 2*M_PI;
+            Eigen::Quaterniond q_err = q_virt * q_home.inverse();
+            Eigen::AngleAxisd aa_err(q_err);
+            double ang_err = aa_err.angle();
+            if (ang_err > M_PI) ang_err -= 2*M_PI; 
+            if (ang_err < -M_PI) ang_err += 2*M_PI;
             
-            Eigen::Vector3d T_spring = cfg.K_rot * (aa.axis() * angle); 
-            Eigen::Vector3d T_damp   = -cfg.B_rot * w_ang;
-            Eigen::Vector3d acc_rot = (T_active + T_spring + T_damp) / cfg.M_rot;
-            w_ang += acc_rot * DT;
-            q_virt = integrateQuat(q_virt, w_ang, DT);
+            Eigen::Vector3d rot_spring_torque = aa_err.axis() * ang_err * cfg.K_rot; 
+            Eigen::Vector3d acc_rot = (t_filtered - cfg.B_rot * w_ang - rot_spring_torque) / cfg.M_rot;
+            w_ang += acc_rot * cfg.dt;
 
-            // Workspace
-            if ((p_virt - p_home).norm() > cfg.workspace_limit) {
-                p_virt = p_home + (p_virt - p_home).normalized() * cfg.workspace_limit;
+            // 5. SAFETY
+            if (v_lin.norm() > cfg.max_lin_vel) v_lin = v_lin.normalized() * cfg.max_lin_vel;
+            if (w_ang.norm() > cfg.max_rot_vel) w_ang = w_ang.normalized() * cfg.max_rot_vel;
+
+            p_virt += v_lin * cfg.dt;
+            q_virt = integrateQuat(q_virt, w_ang, cfg.dt);
+
+            if ((p_virt - p_home).norm() > cfg.workspace_r) {
+                p_virt = p_home + (p_virt - p_home).normalized() * cfg.workspace_r;
                 v_lin.setZero();
-                v_lin_smooth.setZero();
             }
 
-            // D. DIFFERENTIAL SERVO-J
-            Eigen::Vector3d v_cart = v_lin + cfg.correction_gain * (p_virt - p_real);
-            
-            Eigen::Quaterniond q_err_real = q_virt * q_real.inverse();
-            Eigen::AngleAxisd aa_real(q_err_real);
-            double ang_real = aa_real.angle();
-            if (ang_real > M_PI) ang_real -= 2*M_PI; else if (ang_real < -M_PI) ang_real += 2*M_PI;
-            Eigen::Vector3d w_cart = w_ang + cfg.correction_gain * (aa_real.axis() * ang_real);
-
+            // 6. IK
             Eigen::VectorXd twist(6);
-            twist << v_cart.x(), v_cart.y(), v_cart.z(), w_cart.x(), w_cart.y(), w_cart.z();
+            twist << v_lin.x(), v_lin.y(), v_lin.z(), w_ang.x(), w_ang.y(), w_ang.z();
 
-            Eigen::MatrixXd J = UR3Kinematics::getJacobian(actual_q_vec);
-            Eigen::VectorXd qd_eigen = TaskJointMapping::mapTwistToJointVel(J, twist);
+            Eigen::MatrixXd J(6,6);
+            kin_solver.getJacobian(q_actual, J);
 
-            q_target_eigen += qd_eigen * DT;
+            Eigen::VectorXd q_dot = solveDLS(J, twist);
+            q_target += q_dot * cfg.dt;
 
-            std::vector<double> q_target_vec(6);
-            for(int i=0; i<6; ++i) q_target_vec[i] = q_target_eigen(i);
+            // 7. ACTUATE
+            std::vector<double> q_cmd_vec(6);
+            for(int i=0; i<6; ++i) q_cmd_vec[i] = q_target(i);
 
-            rtde_tx.servoJ(q_target_vec, 0.0, 0.0, DT, LOOKAHEAD_TIME, SERVO_GAIN);
+            rtde_tx.servoJ(q_cmd_vec, 0.0, 0.0, cfg.dt, cfg.servo_lookahead, cfg.servo_gain);
 
-            // Log
-            static int c = 0;
-            if (++c > 25) {
-                std::cout << "\rErr: " << std::fixed << std::setprecision(1) << (p_real - p_home).norm()*1000 
-                          << "mm | I-Force: " << (cfg.Ki_pos * error_sum).norm() 
-                          << "N | " << (user_pushing ? "[PUSH]" : "[RET]") << "   " << std::flush;
-                c = 0;
+            // 8. LOGGING
+            static int cnt = 0;
+            if (++cnt > 12) {
+                // Monitor the Integral Term -> This acts as the "Auto-Leveling" force
+                std::cout << "\rZ-Err: " << std::fixed << std::setprecision(1) << (p_err.z() * 1000) 
+                          << "mm | Auto-Lift: " << (p_error_sum.z() * cfg.Ki_pos) << "N " << std::flush;
+                cnt = 0;
             }
 
-            std::this_thread::sleep_until(t_start + std::chrono::milliseconds(8));
+            std::this_thread::sleep_until(t0 + std::chrono::milliseconds((int)(cfg.dt*1000)));
         }
 
-        std::cout << "\n>>> SAFE STOP <<<\n";
+        std::cout << "\nStopping..." << std::endl;
         rtde_tx.servoStop();
         rtde_tx.stopScript();
 
@@ -280,14 +261,3 @@ int main() {
     }
     return 0;
 }
-
-
-
-/*
-
-cd ~/artc_robotics_ws/build
-cmake ../src/ur3_admittance_control
-make optimized_controller
-./optimized_controller
-
-*/

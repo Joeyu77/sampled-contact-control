@@ -51,7 +51,7 @@ void print_log(double t, const Eigen::Vector3d& pos, double err, const std::stri
 
 int main() {
     TuningParams p;
-    std::string ip = "192.168.7.50";
+    std::string ip = "192.168.7.10";
 
     std::cout << "=== ROBUST SUDDEN RELEASE TEST ===" << std::endl;
     std::cout << "Fix Applied: Reduced 'Drift Gain' to prevent controller overshoot." << std::endl;

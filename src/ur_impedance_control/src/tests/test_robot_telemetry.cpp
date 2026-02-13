@@ -11,7 +11,7 @@
  */
 int main() {
     // Robot Configuration
-    std::string robot_ip = "192.168.7.50";
+    std::string robot_ip = "192.168.7.10";
     
     std::cout << "=== Phase 2: Telemetry & Connection Stability Test ===" << std::endl;
 

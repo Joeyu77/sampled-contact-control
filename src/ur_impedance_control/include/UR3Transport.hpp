@@ -17,7 +17,7 @@ class UR3Transport {
 public:
     /**
      * @brief Constructor: Establishes connection to the robot.
-     * @param ip The IP address of the UR robot (e.g., "192.168.7.50").
+     * @param ip The IP address of the UR robot (e.g., "192.168.7.10").
      */
     UR3Transport(std::string ip) : ip_(ip) {
         try {

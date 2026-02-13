@@ -281,16 +281,10 @@ int main() {
     std::setvbuf(stdout, NULL, _IONBF, 0);
 
     // Run Controller
-    AdmittanceController controller("192.168.7.50");
+    AdmittanceController controller("192.168.7.10");
     controller.run();
 
     return 0;
 }
 
-/*
 
-cd ~/artc_robotics_ws/build
-make simple_controller
-./simple_controller
-
-*/

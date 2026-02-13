@@ -26,7 +26,7 @@ artc_robotics_ws/
 ├── install/
 ├── log/
 └── src/
-    └── ur3_admittance_control/
+    └── ur3_impedance_control/
         ├── CMakeLists.txt
         ├── include/
         │   ├── FramesMath.hpp

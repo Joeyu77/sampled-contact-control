@@ -54,7 +54,7 @@ public:
 
 // --- MAIN CONTROLLER ---
 int main() {
-    std::string ip = "192.168.7.50";
+    std::string ip = "192.168.7.10";
     std::signal(SIGINT, signal_handler);
 
     try {
@@ -133,10 +133,3 @@ int main() {
     return 0;
 }
 
-/*
-
-cd ~/artc_robotics_ws/build
-make servo_l_benchmark
-./servo_l_benchmark
-
-*/

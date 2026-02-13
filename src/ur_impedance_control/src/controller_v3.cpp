@@ -92,7 +92,7 @@ Eigen::Quaterniond integrateQuat(const Eigen::Quaterniond& q, const Eigen::Vecto
 }
 
 int main() {
-    std::string ip = "192.168.7.50";
+    std::string ip = "192.168.7.10";
     std::signal(SIGINT, signal_handler);
 
     try {
@@ -281,12 +281,3 @@ int main() {
     return 0;
 }
 
-
-
-/*
-
-cd ~/artc_robotics_ws/build
-make controller_v3
-./controller_v3
-
-*/

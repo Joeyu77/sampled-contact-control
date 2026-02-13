@@ -92,7 +92,7 @@ Eigen::Quaterniond integrateQuat(const Eigen::Quaterniond& q, const Eigen::Vecto
 }
 
 int main() {
-    std::string ip = "192.168.7.50";
+    std::string ip = "192.168.7.10";
     std::signal(SIGINT, signal_handler);
 
     try {

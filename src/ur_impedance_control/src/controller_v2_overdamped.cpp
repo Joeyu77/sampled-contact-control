@@ -114,7 +114,7 @@ void calibrate_bias(RTDEReceiveInterface& rtde_rx, Eigen::Vector3d& f_bias, Eige
 }
 
 int main() {
-    std::string ip = "192.168.7.50";
+    std::string ip = "192.168.7.10";
     std::signal(SIGINT, signal_handler);
 
     try {
@@ -262,12 +262,3 @@ int main() {
     }
     return 0;
 }
-
-/*
-
-cd ~/artc_robotics_ws/build
-cmake ../src/ur3_admittance_control
-make controller_v2_overdamped
-./controller_v2_overdamped
-
-*/

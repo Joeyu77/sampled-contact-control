@@ -31,7 +31,7 @@ void signal_handler(int signum) {
 
 int main() {
     // 1. Setup
-    std::string ip = "192.168.7.50";
+    std::string ip = "192.168.7.10";
     std::signal(SIGINT, signal_handler);
     
     std::cout << ">>> CONNECTING TO UR3 FOR PASSIVE MONITORING..." << std::endl;

@@ -1,9 +1,19 @@
 cmake_minimum_required(VERSION 3.5)
-project(ur3_admittance_control)
+
+# [CHANGE] Updated project name to reflect the folder rename
+project(ur_impedance_control)
 
 # Use C++14 standard
 set(CMAKE_CXX_STANDARD 14)
 add_definitions("-Wall -Wextra")
+
+# ==========================================
+# 0. OUTPUT CONFIGURATION (IMPORTANT)
+# ==========================================
+# Automatically place all compiled executables into the 'run' folder
+# located at: ~/artc_robotics_ws/run
+# Logic: Go up two levels from src/ur_impedance_control to workspace root
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/../../run)
 
 # ==========================================
 # 1. FIND DEPENDENCIES
@@ -32,12 +42,11 @@ set(RTDE_LIBS ur_rtde::rtde Threads::Threads)
 
 # [MILESTONE V2] The Stable, Overdamped Controller
 # Features: No oscillation, Z-axis fix, Soft feel, Command Deadband.
-# Use this for reliable demos.
 add_executable(controller_v2_overdamped src/controller_v2_overdamped.cpp)
 target_link_libraries(controller_v2_overdamped ${RTDE_LIBS})
 
 # [DEV / LAB] The Optimization Sandbox
-# Use this target to test new features (e.g. rotation, recording) before merging.
+# Use this target to test new features before merging.
 add_executable(optimized_controller src/optimized_controller.cpp)
 target_link_libraries(optimized_controller ${RTDE_LIBS})
 
@@ -46,6 +55,8 @@ target_link_libraries(optimized_controller ${RTDE_LIBS})
 add_executable(simple_controller src/simple_controller.cpp)
 target_link_libraries(simple_controller ${RTDE_LIBS})
 
+# [MILESTONE V33] The Silky Smooth Controller (Admittance)
+# Features: High Damping (B=350), Smart Integral, Zero Overshoot.
 add_executable(controller_v3 src/controller_v3.cpp)
 target_link_libraries(controller_v3 ${RTDE_LIBS})
 

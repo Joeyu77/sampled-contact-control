@@ -59,7 +59,7 @@ Eigen::Quaterniond integrateQuaternion(const Eigen::Quaterniond& q, const Eigen:
 
 int main() {
     TuningParams p;
-    std::string ip = "192.168.7.50";
+    std::string ip = "192.168.7.10";
 
     std::cout << "=== PARAMETER TUNING TEST ===" << std::endl;
     std::cout << "M=" << p.M << ", B=" << p.B << ", K=" << p.K << ", Ki=" << p.Ki << std::endl;

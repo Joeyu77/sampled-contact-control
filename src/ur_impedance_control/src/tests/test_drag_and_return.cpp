@@ -38,7 +38,7 @@ Eigen::Quaterniond integrateQuaternion(const Eigen::Quaterniond& q, const Eigen:
 }
 
 int main() {
-    std::string robot_ip = "192.168.7.50";
+    std::string robot_ip = "192.168.7.10";
     AdmittanceParams p;
 
     std::cout << "=== Interactive Test: Drag & Return ===" << std::endl;

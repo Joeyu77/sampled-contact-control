@@ -37,10 +37,6 @@ set(RTDE_LIBS ur_rtde::rtde Threads::Threads)
 # --- A. MAIN CONTROLLERS ---
 
 # [TARGET] Optimized Controller (The Final Version)
-# Uses: ur16e_kinematics.hpp (Header-only), Software Gravity Comp, DLS
-add_executable(optimized_controller src/optimized_controller.cpp)
-target_link_libraries(optimized_controller ${RTDE_LIBS})
-
 # [LEGACY] V33 Silky Smooth Controller
 add_executable(controller_v3 src/controller_v3.cpp)
 target_link_libraries(controller_v3 ${RTDE_LIBS})
@@ -52,6 +48,15 @@ target_link_libraries(controller_v2_overdamped ${RTDE_LIBS})
 # [LEGACY] Simple Mass-Spring-Damper
 add_executable(simple_controller src/simple_controller.cpp)
 target_link_libraries(simple_controller ${RTDE_LIBS})
+
+# ==========================================
+# FINAL IMPEDANCE CONTROL EXECUTABLES
+# ==========================================
+add_executable(impedance_controller src/impedance_controller.cpp)
+target_link_libraries(impedance_controller ${RTDE_LIBS})
+
+add_executable(impedance_auto_test src/impedance_auto_test.cpp)
+target_link_libraries(impedance_auto_test ${RTDE_LIBS})
 
 
 # --- B. VERIFICATION SUITE (Phases 1-7) ---

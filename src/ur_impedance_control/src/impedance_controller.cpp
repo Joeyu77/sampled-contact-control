@@ -1,14 +1,13 @@
 /**
  * ================================================================================================
- * PROJECT: UR16e MANUAL IMPEDANCE CONTROL (ULTIMATE VERSION)
+ * PROJECT: UR16e MANUAL IMPEDANCE CONTROL (MULTI-PROFILE PBIC)
  * TARGET: src/impedance_controller.cpp
- * AUTHOR: Yu Zhenhao (Artc Robotics)
+ * AUTHOR: Artc Robotics
  * * OVERVIEW:
  * - Pure Position-Based Impedance Control (PBIC) for robust human interaction.
- * - High Damping (B=350) + Fast Filter (alpha=0.2) to ensure stable, overshoot-free feeling.
- * - Gentle Closed-Loop Inverse Kinematics (CLIK, Gain=1.5) implemented to silently eliminate 
- * Jacobian numerical integration drift without causing transient stuttering.
- * - Auto-start enabled (2-second countdown).
+ * - Interactive terminal menu added after force sensor calibration.
+ * - Allows user to dynamically select between HARD, MEDIUM, and SOFT impedance profiles.
+ * - Gentle CLIK included to guarantee absolute zero steady-state error.
  * ================================================================================================
  */
 
@@ -25,7 +24,6 @@
 #include <Eigen/Dense>
 #include <Eigen/Geometry>
 
-// Custom embedded kinematics header
 #include "ur16e_kinematics.hpp" 
 
 using namespace ur_rtde;
@@ -67,26 +65,25 @@ Eigen::VectorXd solveDLS(const Eigen::MatrixXd& J, const Eigen::VectorXd& twist)
 struct Config {
     double dt = 0.008; 
     
-    // === Robust Impedance Dynamics ===
+    // Default to HARD profile initially
     double M_pos = 10.0;     
-    double B_pos = 350.0;    // Heavy damping for stable human interaction
-    double K_pos = 200.0;    // Spring stiffness for return to origin
-    double Ki_pos = 0.0;     // No integral action to prevent resonance pulses
+    double B_pos = 350.0;    
+    double K_pos = 200.0;    
+    double Ki_pos = 0.0;     
 
     double M_rot = 3.0;      
     double B_rot = 50.0;     
     double K_rot = 20.0;     
 
     double tool_mass = 0.0;  
-    double filter_alpha = 0.2; // Fast filter to quickly detect human release
-    double deadzone = 2.5;     // Noise floor rejection
-    
-    // Gentle CLIK gain to correct steady-state integration drift without stutter
+    double filter_alpha = 0.2; 
+    double deadzone = 2.5;   
+
     double K_clik = 1.5;     
 
-    double max_lin_vel = 0.25;
+    double max_lin_vel = 0.35;
     double max_rot_vel = 0.5;    
-    double workspace_r = 0.30; 
+    double workspace_r = 0.60; 
 
     double servo_lookahead = 0.1;
     double servo_gain = 300.0;
@@ -134,12 +131,11 @@ int main() {
         RTDEControlInterface rtde_tx(ip);
 
         std::cout << "======================================================\n";
-        std::cout << ">>> MANUAL IMPEDANCE CONTROL (ULTIMATE PBIC) <<<\n";
+        std::cout << ">>> MANUAL IMPEDANCE CONTROL (MULTI-PROFILE) <<<\n";
         std::cout << "WARNING: Robot will become compliant.\n";
         std::cout << "Starting automatic calibration in 2 seconds. HANDS OFF ROBOT!\n";
         std::cout << "======================================================\n";
         
-        // Auto-start delay
         std::this_thread::sleep_for(std::chrono::seconds(2));
 
         rtde_tx.setPayload(0.0, {0.0, 0.0, 0.0}); 
@@ -148,6 +144,39 @@ int main() {
         std::this_thread::sleep_for(std::chrono::milliseconds(500));
 
         bias_corrector.calibrate(rtde_rx, cfg);
+
+        // =======================================================
+        // INTERACTIVE PROFILE SELECTION
+        // =======================================================
+        int mode = 1;
+        std::cout << "\n======================================================\n";
+        std::cout << " SELECT IMPEDANCE STIFFNESS PROFILE:\n";
+        std::cout << " [1] HARD   (K=200): Stiff, fast return, industrial grade\n";
+        std::cout << " [2] MEDIUM (K=80) : Balanced compliance, smooth interaction\n";
+        std::cout << " [3] SOFT   (K=20) : High safety, easily pushed, gentle return\n";
+        std::cout << "======================================================\n";
+        std::cout << "Enter choice (1/2/3): ";
+        
+        if (!(std::cin >> mode)) {
+            mode = 1; 
+        }
+
+        if (mode == 2) {
+            cfg.M_pos = 5.0;  cfg.B_pos = 150.0; cfg.K_pos = 80.0;
+            cfg.M_rot = 2.0;  cfg.B_rot = 25.0;  cfg.K_rot = 10.0;
+            cfg.K_clik = 1.0;
+            std::cout << ">>> PROFILE LOADED: MEDIUM <<<\n" << std::endl;
+        } else if (mode == 3) {
+            cfg.M_pos = 2.0;  cfg.B_pos = 60.0;  cfg.K_pos = 20.0;
+            cfg.M_rot = 1.0;  cfg.B_rot = 10.0;  cfg.K_rot = 3.0;
+            cfg.K_clik = 0.5;
+            std::cout << ">>> PROFILE LOADED: SOFT <<<\n" << std::endl;
+        } else {
+            cfg.M_pos = 10.0; cfg.B_pos = 350.0; cfg.K_pos = 200.0;
+            cfg.M_rot = 3.0;  cfg.B_rot = 50.0;  cfg.K_rot = 20.0;
+            cfg.K_clik = 1.5;
+            std::cout << ">>> PROFILE LOADED: HARD <<<\n" << std::endl;
+        }
 
         std::vector<double> start_tcp = rtde_rx.getActualTCPPose();
         Eigen::Vector3d p_home(start_tcp[0], start_tcp[1], start_tcp[2]);
@@ -175,7 +204,6 @@ int main() {
             std::vector<double> tcp_pose = rtde_rx.getActualTCPPose();
             std::vector<double> q_actual = rtde_rx.getActualQ();
             
-            // Physical TCP state for CLIK
             Eigen::Vector3d p_actual(tcp_pose[0], tcp_pose[1], tcp_pose[2]);
             Eigen::Matrix3d R_actual = rvToMatrix({tcp_pose[3], tcp_pose[4], tcp_pose[5]});
             Eigen::Quaterniond q_actual_quat(R_actual);
@@ -185,28 +213,18 @@ int main() {
 
             Eigen::Vector3d F_raw(ft_raw[0], ft_raw[1], ft_raw[2]);
             Eigen::Vector3d T_raw(ft_raw[3], ft_raw[4], ft_raw[5]);
-
-            // External Interaction Force
             Eigen::Vector3d F_ext = F_raw - G_tool - bias_corrector.force_offset; 
 
-            // 1. FILTER & DEADZONE
             f_filtered = cfg.filter_alpha * F_ext + (1.0 - cfg.filter_alpha) * f_filtered;
             
             double f_norm = f_filtered.norm();
-            if (f_norm < cfg.deadzone) {
-                f_filtered.setZero();
-            } else {
-                f_filtered = f_filtered * ((f_norm - cfg.deadzone) / f_norm);
-            }
+            if (f_norm < cfg.deadzone) f_filtered.setZero();
+            else f_filtered = f_filtered * ((f_norm - cfg.deadzone) / f_norm);
 
-            // 2. IMPEDANCE DYNAMICS CORE
-            // Deviation from the absolute home origin
             Eigen::Vector3d impedance_err = p_virt - p_home;
-            
             Eigen::Vector3d acc_lin = (f_filtered - cfg.B_pos * v_lin - cfg.K_pos * impedance_err) / cfg.M_pos;
             v_lin += acc_lin * cfg.dt;
 
-            // 3. ROTATION DYNAMICS
             Eigen::Quaterniond q_err = q_virt * q_home.inverse();
             Eigen::AngleAxisd aa_err(q_err);
             double ang_err = aa_err.angle();
@@ -223,7 +241,6 @@ int main() {
             Eigen::Vector3d acc_rot = (t_filtered - cfg.B_rot * w_ang - rot_spring_torque) / cfg.M_rot;
             w_ang += acc_rot * cfg.dt;
 
-            // Integrator safety bounds
             if (v_lin.norm() > cfg.max_lin_vel) v_lin = v_lin.normalized() * cfg.max_lin_vel;
             if (w_ang.norm() > cfg.max_rot_vel) w_ang = w_ang.normalized() * cfg.max_rot_vel;
 
@@ -235,12 +252,7 @@ int main() {
                 v_lin.setZero();
             }
 
-            // =======================================================
-            // 4. CLOSED-LOOP INVERSE KINEMATICS (CLIK)
-            // =======================================================
-            // Eliminate integration drift by enforcing physical TCP to track virtual TCP
             Eigen::Vector3d p_drift = p_virt - p_actual;
-            
             Eigen::Quaterniond q_drift_quat = q_virt * q_actual_quat.inverse();
             Eigen::AngleAxisd aa_drift(q_drift_quat);
             double ang_drift = aa_drift.angle();
@@ -248,7 +260,6 @@ int main() {
             if (ang_drift < -M_PI) ang_drift += 2*M_PI;
             Eigen::Vector3d w_drift = aa_drift.axis() * ang_drift;
 
-            // Apply gentle CLIK correction to the twist
             Eigen::VectorXd twist(6);
             twist << v_lin.x() + cfg.K_clik * p_drift.x(), 
                      v_lin.y() + cfg.K_clik * p_drift.y(), 
@@ -257,7 +268,6 @@ int main() {
                      w_ang.y() + cfg.K_clik * w_drift.y(), 
                      w_ang.z() + cfg.K_clik * w_drift.z();
 
-            // 5. IK & SERVO
             Eigen::MatrixXd J(6,6);
             kin_solver.getJacobian(q_actual, J);
             Eigen::VectorXd q_dot = solveDLS(J, twist);
@@ -267,10 +277,8 @@ int main() {
             for(int i=0; i<6; ++i) q_cmd_vec[i] = q_target(i);
             rtde_tx.servoJ(q_cmd_vec, 0.0, 0.0, cfg.dt, cfg.servo_lookahead, cfg.servo_gain);
 
-            // 6. LOGGING
             static int cnt = 0;
             if (++cnt > 12) {
-                // Displaying the true physical error from home
                 std::cout << "\r[INTERACTION] Error: " << std::fixed << std::setprecision(2) << ((p_actual - p_home).norm() * 1000) 
                           << " mm | Active Force: " << std::setprecision(2) << f_norm << " N    " << std::flush;
                 cnt = 0;
@@ -292,7 +300,6 @@ int main() {
 /*
 
 cd ~/artc_robotics_ws/build
-cmake ../src/ur_impedance_control
 make -j4
 ./impedance_controller
 

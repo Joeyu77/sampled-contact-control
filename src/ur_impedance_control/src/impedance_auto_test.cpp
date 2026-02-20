@@ -1,12 +1,13 @@
 /**
  * ================================================================================================
- * PROJECT: UR16e AUTOMATED IMPEDANCE CONTROL VALIDATION (CLIK OPTIMIZED)
+ * PROJECT: UR16e AUTOMATED IMPEDANCE CONTROL VALIDATION (COUPLED 6-DOF + MULTI-PROFILE)
  * TARGET: src/impedance_auto_test.cpp
- * AUTHOR: Yu Zhenhao (Artc Robotics)
+ * AUTHOR: Artc Robotics
  * * OVERVIEW:
  * - Pure Position-Based Impedance Control (PBIC).
- * - Implemented Closed-Loop Inverse Kinematics (CLIK) to completely eradicate Jacobian 
- * numerical integration drift. Ensures the physical TCP tracks the virtual mass with sub-mm accuracy.
+ * - Interactive terminal menu added for Hard/Medium/Soft profile testing.
+ * - Optimized testing sequence: 8 spatial corners (bounding box) + 4 compound rotation shifts.
+ * - 15-second settling time for CLIK to guarantee absolute zero steady-state error.
  * ================================================================================================
  */
 
@@ -64,7 +65,7 @@ Eigen::VectorXd solveDLS(const Eigen::MatrixXd& J, const Eigen::VectorXd& twist)
 struct Config {
     double dt = 0.008; 
     
-    // === Impedance Dynamics ===
+    // Default to HARD profile
     double M_pos = 10.0;     
     double B_pos = 350.0;    
     double K_pos = 200.0;    
@@ -78,12 +79,11 @@ struct Config {
     double filter_alpha = 0.2; 
     double deadzone = 2.5;   
 
-    // [NEW] CLIK Gain to fix integration drift
     double K_clik = 1.5;    
 
-    double max_lin_vel = 0.25;
+    double max_lin_vel = 0.35;
     double max_rot_vel = 0.5;    
-    double workspace_r = 0.30; 
+    double workspace_r = 0.60; 
 
     double servo_lookahead = 0.1;
     double servo_gain = 300.0;
@@ -121,50 +121,77 @@ public:
     }
 };
 
-// --- IMPEDANCE SETPOINT SCHEDULER ---
+// --- 8-CORNERS + ROTATION IMPEDANCE SETPOINT SCHEDULER ---
 class ImpedanceTestScheduler {
     double timer = 0.0;
-    double shift_duration = 3.0;  
+    double shift_duration = 4.0;  
     double wait_duration = 15.0;  
-    double shift_dist = 0.10;     
+    
+    double d_xy = 0.20; 
+    double d_z = 0.10;  
+    double d_ang = 15.0 * M_PI / 180.0; 
+    
     int last_stage = 0;
-
-    std::string stage_names[6] = {
-        "Target Shift +X (100mm)", "Target Shift -X (100mm)", 
-        "Target Shift +Y (100mm)", "Target Shift -Y (100mm)", 
-        "Target Shift +Z (100mm)", "Target Shift -Z (100mm)"
+    std::string stage_names[12] = {
+        "Trans: +X +Y +Z (Corner 1)", 
+        "Trans: +X +Y -Z (Corner 2)", 
+        "Trans: +X -Y +Z (Corner 3)", 
+        "Trans: +X -Y -Z (Corner 4)", 
+        "Trans: -X +Y +Z (Corner 5)", 
+        "Trans: -X +Y -Z (Corner 6)", 
+        "Trans: -X -Y +Z (Corner 7)", 
+        "Trans: -X -Y -Z (Corner 8)", 
+        "Rot: +Rx +Ry +Rz", 
+        "Rot: -Rx +Ry -Rz",
+        "Rot: -Rx -Ry +Rz",
+        "Rot: +Rx -Ry -Rz"
     };
 
 public:
-    Eigen::Vector3d getTargetOffset(double dt, const Eigen::Vector3d& p_actual_err) {
+    void getTarget(double dt, const Eigen::Vector3d& p_actual_err, const Eigen::Vector3d& r_actual_err, 
+                   Eigen::Vector3d& p_offset, Eigen::Quaterniond& q_offset) {
         timer += dt;
         double cycle = shift_duration + wait_duration; 
         int current_stage = (int)(timer / cycle);
         
-        if (current_stage > last_stage && last_stage < 6) {
+        if (current_stage > last_stage && last_stage < 12) {
             std::cout << "\n\n======================================================" << std::endl;
-            std::cout << " [IMPEDANCE REPORT] " << stage_names[last_stage] << " phase completed." << std::endl;
-            std::cout << " Final physical error after 15s return (Ideal is 0.000 mm):" << std::endl;
+            std::cout << " [12-STAGE REPORT] " << stage_names[last_stage] << " completed." << std::endl;
+            std::cout << " Final physical error after 15s return (Ideal is 0.000):" << std::endl;
             std::cout << " -> dX: " << std::fixed << std::setprecision(3) << std::setw(8) << p_actual_err.x() * 1000 << " mm" << std::endl;
             std::cout << " -> dY: " << std::fixed << std::setprecision(3) << std::setw(8) << p_actual_err.y() * 1000 << " mm" << std::endl;
             std::cout << " -> dZ: " << std::fixed << std::setprecision(3) << std::setw(8) << p_actual_err.z() * 1000 << " mm" << std::endl;
+            std::cout << " -> dRx:" << std::fixed << std::setprecision(3) << std::setw(8) << r_actual_err.x() * 180.0/M_PI << " deg" << std::endl;
+            std::cout << " -> dRy:" << std::fixed << std::setprecision(3) << std::setw(8) << r_actual_err.y() * 180.0/M_PI << " deg" << std::endl;
+            std::cout << " -> dRz:" << std::fixed << std::setprecision(3) << std::setw(8) << r_actual_err.z() * 180.0/M_PI << " deg" << std::endl;
             std::cout << "======================================================\n\n" << std::endl;
             last_stage = current_stage;
         }
 
-        Eigen::Vector3d p_offset = Eigen::Vector3d::Zero();
+        p_offset.setZero();
+        q_offset = Eigen::Quaterniond::Identity();
         std::string status = "WAITING (Target at Origin)";
 
-        if (current_stage < 6) {
+        if (current_stage < 12) {
             double time_in_stage = timer - current_stage * cycle;
             if (time_in_stage < shift_duration) {
                 status = "SHIFTING " + stage_names[current_stage];
-                if (current_stage == 0) p_offset.x() = shift_dist;
-                else if (current_stage == 1) p_offset.x() = -shift_dist;
-                else if (current_stage == 2) p_offset.y() = shift_dist;
-                else if (current_stage == 3) p_offset.y() = -shift_dist;
-                else if (current_stage == 4) p_offset.z() = shift_dist;
-                else if (current_stage == 5) p_offset.z() = -shift_dist;
+                
+                // 8 Corners of Translation
+                if      (current_stage == 0) p_offset <<  d_xy,  d_xy,  d_z;
+                else if (current_stage == 1) p_offset <<  d_xy,  d_xy, -d_z;
+                else if (current_stage == 2) p_offset <<  d_xy, -d_xy,  d_z;
+                else if (current_stage == 3) p_offset <<  d_xy, -d_xy, -d_z;
+                else if (current_stage == 4) p_offset << -d_xy,  d_xy,  d_z;
+                else if (current_stage == 5) p_offset << -d_xy,  d_xy, -d_z;
+                else if (current_stage == 6) p_offset << -d_xy, -d_xy,  d_z;
+                else if (current_stage == 7) p_offset << -d_xy, -d_xy, -d_z;
+                
+                // 4 Combinations of Rotation
+                else if (current_stage == 8) q_offset = Eigen::AngleAxisd(d_ang, Eigen::Vector3d::UnitX()) * Eigen::AngleAxisd(d_ang, Eigen::Vector3d::UnitY()) * Eigen::AngleAxisd(d_ang, Eigen::Vector3d::UnitZ());
+                else if (current_stage == 9) q_offset = Eigen::AngleAxisd(-d_ang, Eigen::Vector3d::UnitX()) * Eigen::AngleAxisd(d_ang, Eigen::Vector3d::UnitY()) * Eigen::AngleAxisd(-d_ang, Eigen::Vector3d::UnitZ());
+                else if (current_stage == 10) q_offset = Eigen::AngleAxisd(-d_ang, Eigen::Vector3d::UnitX()) * Eigen::AngleAxisd(-d_ang, Eigen::Vector3d::UnitY()) * Eigen::AngleAxisd(d_ang, Eigen::Vector3d::UnitZ());
+                else if (current_stage == 11) q_offset = Eigen::AngleAxisd(d_ang, Eigen::Vector3d::UnitX()) * Eigen::AngleAxisd(-d_ang, Eigen::Vector3d::UnitY()) * Eigen::AngleAxisd(-d_ang, Eigen::Vector3d::UnitZ());
             }
         } else {
             status = "ALL TESTS COMPLETE. Holding Origin.";
@@ -172,15 +199,21 @@ public:
 
         static int print_cd = 0;
         if (++print_cd > 50) { 
+            Eigen::AngleAxisd aa_off(q_offset);
+            double ang_off = aa_off.angle();
+            if (ang_off > M_PI) ang_off -= 2*M_PI;
+            Eigen::Vector3d r_off_vec = aa_off.axis() * ang_off * 180.0 / M_PI;
+
             std::cout << "\r[PROGRESS] " << std::fixed << std::setprecision(1) << timer << "s | " 
-                      << std::setw(32) << std::left << status 
-                      << " | Target Offset: " << std::setw(5) << p_offset.x()*1000 << " " 
-                      << std::setw(5) << p_offset.y()*1000 << " " 
-                      << std::setw(5) << p_offset.z()*1000 << " mm" << std::flush;
+                      << std::setw(30) << std::left << status 
+                      << " | dP: " << std::setw(4) << (int)(p_offset.x()*1000) << " " 
+                      << std::setw(4) << (int)(p_offset.y()*1000) << " " 
+                      << std::setw(4) << (int)(p_offset.z()*1000) << " mm"
+                      << " | dR: " << std::setw(3) << (int)(r_off_vec.x()) << " "
+                      << std::setw(3) << (int)(r_off_vec.y()) << " "
+                      << std::setw(3) << (int)(r_off_vec.z()) << " deg" << std::flush;
             print_cd = 0;
         }
-
-        return p_offset;
     }
 };
 
@@ -198,9 +231,9 @@ int main() {
         RTDEControlInterface rtde_tx(ip);
 
         std::cout << "======================================================\n";
-        std::cout << ">>> AUTOMATED IMPEDANCE TEST (CLIK OPTIMIZED) <<<\n";
-        std::cout << "WARNING: Robot will move 100mm automatically. Ensure clearance!\n";
-        std::cout << "Starting automatic calibration in 2 seconds. HANDS OFF ROBOT!\n";
+        std::cout << ">>> 12-STAGE IMPEDANCE TEST (8-CORNERS + ROTATIONS) <<<\n";
+        std::cout << "WARNING: Robot will sweep large 200mm space diagonally.\n";
+        std::cout << "Starting automatic calibration in 2 seconds. CLEAR AREA!\n";
         std::cout << "======================================================\n";
         
         std::this_thread::sleep_for(std::chrono::seconds(2));
@@ -209,6 +242,39 @@ int main() {
         std::this_thread::sleep_for(std::chrono::milliseconds(500));
         rtde_tx.zeroFtSensor();
         std::this_thread::sleep_for(std::chrono::milliseconds(500));
+
+        // =======================================================
+        // INTERACTIVE PROFILE SELECTION FOR AUTO TEST
+        // =======================================================
+        int mode = 1;
+        std::cout << "\n======================================================\n";
+        std::cout << " SELECT AUTO-TEST STIFFNESS PROFILE:\n";
+        std::cout << " [1] HARD   (K=200): Fast tracking, rigid return\n";
+        std::cout << " [2] MEDIUM (K=80) : Smooth tracking, slight lag\n";
+        std::cout << " [3] SOFT   (K=20) : Sluggish tracking, extremely gentle return\n";
+        std::cout << "======================================================\n";
+        std::cout << "Enter choice (1/2/3): ";
+        
+        if (!(std::cin >> mode)) {
+            mode = 1; 
+        }
+
+        if (mode == 2) {
+            cfg.M_pos = 5.0;  cfg.B_pos = 150.0; cfg.K_pos = 80.0;
+            cfg.M_rot = 2.0;  cfg.B_rot = 25.0;  cfg.K_rot = 10.0;
+            cfg.K_clik = 1.0;
+            std::cout << ">>> TEST PROFILE: MEDIUM <<<\n" << std::endl;
+        } else if (mode == 3) {
+            cfg.M_pos = 2.0;  cfg.B_pos = 60.0;  cfg.K_pos = 20.0;
+            cfg.M_rot = 1.0;  cfg.B_rot = 10.0;  cfg.K_rot = 3.0;
+            cfg.K_clik = 0.5;
+            std::cout << ">>> TEST PROFILE: SOFT <<<\n" << std::endl;
+        } else {
+            cfg.M_pos = 10.0; cfg.B_pos = 350.0; cfg.K_pos = 200.0;
+            cfg.M_rot = 3.0;  cfg.B_rot = 50.0;  cfg.K_rot = 20.0;
+            cfg.K_clik = 1.5;
+            std::cout << ">>> TEST PROFILE: HARD <<<\n" << std::endl;
+        }
 
         bias_corrector.calibrate(rtde_rx, cfg);
 
@@ -238,7 +304,6 @@ int main() {
             std::vector<double> tcp_pose = rtde_rx.getActualTCPPose();
             std::vector<double> q_actual = rtde_rx.getActualQ();
             
-            // --- ACTUAL TCP FEEDBACK ---
             Eigen::Vector3d p_actual(tcp_pose[0], tcp_pose[1], tcp_pose[2]);
             Eigen::Matrix3d R_actual = rvToMatrix({tcp_pose[3], tcp_pose[4], tcp_pose[5]});
             Eigen::Quaterniond q_actual_quat(R_actual);
@@ -250,24 +315,32 @@ int main() {
             Eigen::Vector3d T_raw(ft_raw[3], ft_raw[4], ft_raw[5]);
             Eigen::Vector3d F_ext = F_raw - G_tool - bias_corrector.force_offset; 
             
-            // 1. FILTER & DEADZONE
             f_filtered = cfg.filter_alpha * F_ext + (1.0 - cfg.filter_alpha) * f_filtered;
             double f_norm = f_filtered.norm();
-            if (f_norm < cfg.deadzone) {
-                f_filtered.setZero();
-            } else {
-                f_filtered = f_filtered * ((f_norm - cfg.deadzone) / f_norm);
-            }
+            if (f_norm < cfg.deadzone) f_filtered.setZero();
+            else f_filtered = f_filtered * ((f_norm - cfg.deadzone) / f_norm);
 
-            // 2. IMPEDANCE DYNAMICS (VIRTUAL MASS)
             Eigen::Vector3d p_actual_err = p_actual - p_home;
-            Eigen::Vector3d p_target = p_home + tester.getTargetOffset(cfg.dt, p_actual_err);
+            
+            Eigen::Quaterniond q_actual_err_quat = q_actual_quat * q_home.inverse();
+            Eigen::AngleAxisd aa_act(q_actual_err_quat);
+            double a_act = aa_act.angle();
+            if(a_act > M_PI) a_act -= 2*M_PI;
+            if(a_act < -M_PI) a_act += 2*M_PI;
+            Eigen::Vector3d r_actual_err = aa_act.axis() * a_act;
+
+            Eigen::Vector3d p_offset;
+            Eigen::Quaterniond q_offset;
+            tester.getTarget(cfg.dt, p_actual_err, r_actual_err, p_offset, q_offset);
+
+            Eigen::Vector3d p_target = p_home + p_offset;
             Eigen::Vector3d impedance_err = p_virt - p_target;
 
             Eigen::Vector3d acc_lin = (f_filtered - cfg.B_pos * v_lin - cfg.K_pos * impedance_err) / cfg.M_pos;
             v_lin += acc_lin * cfg.dt;
 
-            Eigen::Quaterniond q_err = q_virt * q_home.inverse();
+            Eigen::Quaterniond q_target_ori = q_offset * q_home;
+            Eigen::Quaterniond q_err = q_virt * q_target_ori.inverse();
             Eigen::AngleAxisd aa_err(q_err);
             double ang_err = aa_err.angle();
             if (ang_err > M_PI) ang_err -= 2*M_PI; 
@@ -294,12 +367,7 @@ int main() {
                 v_lin.setZero();
             }
 
-            // =======================================================
-            // 3. CLOSED-LOOP INVERSE KINEMATICS (CLIK)
-            // =======================================================
-            // Calculate drift between Virtual Mass and Actual Robot TCP
             Eigen::Vector3d p_drift = p_virt - p_actual;
-            
             Eigen::Quaterniond q_drift_quat = q_virt * q_actual_quat.inverse();
             Eigen::AngleAxisd aa_drift(q_drift_quat);
             double ang_drift = aa_drift.angle();
@@ -307,7 +375,6 @@ int main() {
             if (ang_drift < -M_PI) ang_drift += 2*M_PI;
             Eigen::Vector3d w_drift = aa_drift.axis() * ang_drift;
 
-            // Correct the twist sent to the IK solver
             Eigen::VectorXd twist(6);
             twist << v_lin.x() + cfg.K_clik * p_drift.x(), 
                      v_lin.y() + cfg.K_clik * p_drift.y(), 
@@ -316,7 +383,6 @@ int main() {
                      w_ang.y() + cfg.K_clik * w_drift.y(), 
                      w_ang.z() + cfg.K_clik * w_drift.z();
 
-            // 4. IK & SERVO
             Eigen::MatrixXd J(6,6);
             kin_solver.getJacobian(q_actual, J);
             Eigen::VectorXd q_dot = solveDLS(J, twist);
@@ -342,7 +408,6 @@ int main() {
 /*
 
 cd ~/artc_robotics_ws/build
-cmake ../src/ur_impedance_control
 make -j4
 ./impedance_auto_test
 

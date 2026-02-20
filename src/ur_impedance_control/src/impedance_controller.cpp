@@ -2,7 +2,7 @@
  * ================================================================================================
  * PROJECT: UR16e MANUAL IMPEDANCE CONTROL (MULTI-PROFILE PBIC)
  * TARGET: src/impedance_controller.cpp
- * AUTHOR: Artc Robotics
+ * AUTHOR: Yu Zhenhao (Artc Robotics)
  * * OVERVIEW:
  * - Pure Position-Based Impedance Control (PBIC) for robust human interaction.
  * - Interactive terminal menu added after force sensor calibration.

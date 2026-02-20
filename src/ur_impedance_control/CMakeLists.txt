@@ -89,6 +89,9 @@ target_link_libraries(test_6_gravity_closure ${RTDE_LIBS})
 add_executable(test_7_force_reset src/tests/test_7_force_reset.cpp)
 target_link_libraries(test_7_force_reset ${RTDE_LIBS})
 
+add_executable(spiral_search_test src/tests/spiral_search_test.cpp)
+target_link_libraries(spiral_search_test PRIVATE ur_rtde::rtde)
+target_include_directories(spiral_search_test PRIVATE include ${EIGEN3_INCLUDE_DIR})
 
 # --- C. UTILITIES ---
 

@@ -2,7 +2,7 @@
  * ================================================================================================
  * PROJECT: UR16e AUTOMATED IMPEDANCE CONTROL VALIDATION (COUPLED 6-DOF + MULTI-PROFILE)
  * TARGET: src/impedance_auto_test.cpp
- * AUTHOR: Artc Robotics
+ * AUTHOR: Yu Zhenhao (Artc Robotics)
  * * OVERVIEW:
  * - Pure Position-Based Impedance Control (PBIC).
  * - Interactive terminal menu added for Hard/Medium/Soft profile testing.

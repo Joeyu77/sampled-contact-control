@@ -110,3 +110,11 @@ target_link_libraries(test_parameter_tuning ${RTDE_LIBS})
 # Benchmark
 add_executable(servo_l_benchmark src/servo_l_benchmark.cpp)
 target_link_libraries(servo_l_benchmark ${RTDE_LIBS})
+
+add_executable(ur16e_spiral_insertion src/ur16e_spiral_insertion.cpp)
+target_link_libraries(ur16e_spiral_insertion PRIVATE ur_rtde::rtde)
+target_include_directories(ur16e_spiral_insertion PRIVATE include ${EIGEN3_INCLUDE_DIR})
+
+add_executable(step1_probe_press src/steps/step1_probe_press.cpp)
+target_link_libraries(step1_probe_press PRIVATE ur_rtde::rtde)
+target_include_directories(step1_probe_press PRIVATE include ${EIGEN3_INCLUDE_DIR})

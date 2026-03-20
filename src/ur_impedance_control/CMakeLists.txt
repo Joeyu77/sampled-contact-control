@@ -115,6 +115,14 @@ add_executable(ur16e_spiral_insertion src/ur16e_spiral_insertion.cpp)
 target_link_libraries(ur16e_spiral_insertion PRIVATE ur_rtde::rtde)
 target_include_directories(ur16e_spiral_insertion PRIVATE include ${EIGEN3_INCLUDE_DIR})
 
-add_executable(step1_probe_press src/steps/step1_probe_press.cpp)
-target_link_libraries(step1_probe_press PRIVATE ur_rtde::rtde)
-target_include_directories(step1_probe_press PRIVATE include ${EIGEN3_INCLUDE_DIR})
+
+#add_executable(step1_probe_press src/steps/step1_probe_press.cpp)
+#target_link_libraries(step1_probe_press PRIVATE ur_rtde::rtde)
+#target_include_directories(step1_probe_press PRIVATE include ${EIGEN3_INCLUDE_DIR})
+#compliant_trajectory_tracking.cpp
+
+add_executable(compliant_trajectory_tracking src/compliant_trajectory_tracking.cpp)
+target_link_libraries(compliant_trajectory_tracking ${RTDE_LIBS})
+
+add_executable(pure_elastic_trajectory_tracking src/pure_elastic_trajectory_tracking.cpp)
+target_link_libraries(pure_elastic_trajectory_tracking ${RTDE_LIBS})

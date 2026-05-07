@@ -1,13 +1,13 @@
 /**
  * ================================================================================================
- * PROJECT: UR16e SENSITIVE PBIC TRACKING (FAST RESET & UNIFIED POSES)
+ * PROJECT: UR16e SENSITIVE PBIC (CORRECTED WORKFLOW + DATA LOGGING)
  * TARGET: src/compliant_trajectory_tracking.cpp
  * AUTHOR: Yu Zhenhao (Artc Robotics)
  * * FEATURES:
- * - Fixed Eigen ternary operator type mismatch.
- * - Fast moveJ (1.0 rad/s) for quick return to the start position.
- * - Unified hardcoded coordinates to bypass missing Forward Kinematics.
- * - Strict Impedance Control (PBIC) logic for high sensitivity.
+ * - Workflow Fix: FT Sensor is zeroed ONLY AFTER reaching the Start Position.
+ * - Trajectory Stalling: Pauses when human pushes > 2.0N.
+ * - Softer Impedance: K=20, B=35 for relaxed yielding.
+ * - DATA LOGGING: Exports real_time, virtual_time, force, and positions to CSV.
  * ================================================================================================
  */
 
@@ -21,6 +21,8 @@
 #include <Eigen/Geometry>
 #include <csignal>
 #include <atomic>
+#include <fstream>  // REQUIRED FOR CSV LOGGING
+#include <iomanip>
 
 #include "ur16e_kinematics.hpp" 
 
@@ -59,17 +61,19 @@ Eigen::VectorXd solveDLS(const Eigen::MatrixXd& J, const Eigen::VectorXd& twist)
 
 struct Config {
     double dt = 0.008; 
-    double M_pos = 1.5; 
-    double B_pos = 50.0; // Damping
-    double K_pos = 35.0; // Stiffness
+    double M_pos = 2; 
+    
+    // [YIELDING PARAMETERS]
+    double B_pos = 18.0; 
+    double K_pos = 20.0; 
     
     double M_rot = 0.8; 
-    double B_rot = 15.0; 
-    double K_rot = 1.5;
+    double B_rot = 12.0; 
+    double K_rot = 1.0;
     
     double tool_mass = 0.0; 
     double filter_alpha = 0.2; 
-    double deadzone = 2.5;
+    double deadzone = 2.0; // Reduced to match your 2.0N push threshold
     
     double K_clik = 0.6; 
     double max_lin_vel = 0.8; 
@@ -89,17 +93,10 @@ int main() {
         RTDEReceiveInterface rtde_rx(ip);
         RTDEControlInterface rtde_tx(ip);
 
-        std::cout << "[INIT] Zeroing FT sensor...\n";
-        rtde_tx.zeroFtSensor();
-        std::this_thread::sleep_for(std::chrono::milliseconds(500));
-
         // =======================================================
-        // HARDCODED START & TARGET POSES 
+        // PHASE 1: MOVE TO START POSITION FIRST
         // =======================================================
-        // Start Pose (Joints) for FAST and SAFE return
         std::vector<double> start_q_deg = {-117.88, -102.83, -81.13, -176.84, -92.72, 147.87};
-        
-        // Target Pose (Cartesian) for PBIC tracking
         std::vector<double> target_p = {0.300, -0.500, 0.400, 0.938, -1.642, 1.924};
 
         std::vector<double> start_q_rad;
@@ -107,11 +104,17 @@ int main() {
             start_q_rad.push_back(start_q_deg[i] * M_PI / 180.0);
         }
 
-        std::cout << "[PHASE 1] Moving QUICKLY to Start Position...\n";
-        // INCREASED SPEED: 1.0 rad/s (speed) and 0.8 rad/s^2 (acceleration)
+        std::cout << "[PHASE 1] Moving to Start Position...\n";
         rtde_tx.moveJ(start_q_rad, 1.0, 0.8);
+        std::this_thread::sleep_for(std::chrono::milliseconds(1000));
 
-        // Fetch actual cartesian start position dynamically after arriving
+        // =======================================================
+        // INITIALIZATION: SENSOR ZEROING
+        // =======================================================
+        std::cout << "[INIT] Arrived at start. Zeroing FT sensor...\n";
+        rtde_tx.zeroFtSensor();
+        std::this_thread::sleep_for(std::chrono::milliseconds(500)); 
+
         std::vector<double> tcp_start = rtde_rx.getActualTCPPose();
         Eigen::Vector3d p_start(tcp_start[0], tcp_start[1], tcp_start[2]);
         Eigen::Quaterniond q_start(rvToMatrix({tcp_start[3], tcp_start[4], tcp_start[5]}));
@@ -119,7 +122,16 @@ int main() {
         Eigen::Vector3d p_target(target_p[0], target_p[1], target_p[2]);
         Eigen::Quaterniond q_target(rvToMatrix({target_p[3], target_p[4], target_p[5]}));
 
-        double total_time = 12.0, t = 0.0;
+        // =======================================================
+        // SETUP CSV LOGGING
+        // =======================================================
+        std::ofstream log_file("stalling_log.csv");
+        log_file << "real_time,virtual_time,f_norm,pref_x,pref_y,pref_z,pact_x,pact_y,pact_z\n";
+
+        // =======================================================
+        // PHASE 2: IMPEDANCE TRACKING
+        // =======================================================
+        double total_time = 16.0, t_virtual = 0.0;
         Eigen::Vector3d p_virt = p_start, v_lin = Eigen::Vector3d::Zero();
         Eigen::Quaterniond q_virt = q_start;
         Eigen::Vector3d w_ang = Eigen::Vector3d::Zero();
@@ -127,10 +139,14 @@ int main() {
         std::vector<double> q_now = rtde_rx.getActualQ();
         Eigen::VectorXd q_cmd = Eigen::Map<Eigen::VectorXd>(q_now.data(), 6);
 
-        std::cout << "[PHASE 2] Starting Impedance Tracking...\n";
+        std::cout << "[PHASE 2] Starting Impedance Tracking (With Trajectory Stalling)...\n";
+        std::cout << ">>> GO! You can now push/block the robot. <<<\n";
 
-        while (g_running && (t < total_time || (p_virt - p_target).norm() > 0.003)) {
+        auto start_loop_time = std::chrono::steady_clock::now();
+
+        while (g_running && (t_virtual < total_time || (p_virt - p_target).norm() > 0.003)) {
             auto t0 = std::chrono::steady_clock::now();
+            double real_time = std::chrono::duration<double>(t0 - start_loop_time).count();
             
             std::vector<double> ft = rtde_rx.getActualTCPForce();
             std::vector<double> tcp = rtde_rx.getActualTCPPose();
@@ -140,23 +156,37 @@ int main() {
             Eigen::Matrix3d R_act = rvToMatrix({tcp[3], tcp[4], tcp[5]});
             Eigen::Quaterniond q_act_quat(R_act);
 
-            // Force Processing
             Eigen::Vector3d F_ext(ft[0], ft[1], ft[2]);
             double f_norm = F_ext.norm();
             
-            // Fixed standard if-else logic
             Eigen::Vector3d f_active = Eigen::Vector3d::Zero();
             if (f_norm >= cfg.deadzone) {
                 f_active = F_ext * ((f_norm - cfg.deadzone) / f_norm);
             }
 
-            // Interpolation (S-curve)
-            if (t < total_time) t += cfg.dt;
-            double s = std::min(1.0, t / total_time);
+            // Trajectory Stalling Logic
+            bool is_stalled = false;
+            if (t_virtual < total_time) {
+                if (f_norm < 2.0) { // Using f_norm directly for a crisp 2.0N threshold
+                    t_virtual += cfg.dt; 
+                } else {
+                    is_stalled = true; 
+                }
+            }
+
+            double s = std::min(1.0, t_virtual / total_time);
             double s_smooth = s * s * (3.0 - 2.0 * s);
 
             Eigen::Vector3d p_ref = p_start + s_smooth * (p_target - p_start);
             Eigen::Quaterniond q_ref = q_start.slerp(s_smooth, q_target);
+
+            // LOGGING TO CSV (Downsample slightly if needed, but 125Hz is fine)
+            log_file << std::fixed << std::setprecision(5) 
+                     << real_time << "," 
+                     << t_virtual << "," 
+                     << f_norm << ","
+                     << p_ref.x() << "," << p_ref.y() << "," << p_ref.z() << ","
+                     << p_act.x() << "," << p_act.y() << "," << p_act.z() << "\n";
 
             // PBIC Dynamics
             v_lin += (f_active - cfg.B_pos * v_lin - cfg.K_pos * (p_virt - p_ref)) / cfg.M_pos * cfg.dt;
@@ -181,8 +211,12 @@ int main() {
 
             static int cnt = 0;
             if (++cnt > 20) {
-                if (t < total_time) {
-                    std::cout << "\r[RUNNING] Progress: " << std::fixed << std::setprecision(1) << s*100.0 << "%  " << std::flush;
+                if (t_virtual < total_time) {
+                    if (is_stalled) {
+                        std::cout << "\r[PAUSED] Force: " << std::setprecision(2) << f_norm << "N! Virtual Time FROZEN at " << t_virtual << "s  " << std::flush;
+                    } else {
+                        std::cout << "\r[RUNNING] Progress: " << std::fixed << std::setprecision(1) << s*100.0 << "% | Force: " << f_norm << "N    " << std::flush;
+                    }
                 } else {
                     std::cout << "\r[SETTLING] Waiting for physical convergence...  " << std::flush;
                 }
@@ -194,7 +228,8 @@ int main() {
 
         rtde_tx.servoStop();
         rtde_tx.stopScript();
-        std::cout << "\n[DONE] Trajectory Completed.\n";
+        log_file.close(); // Make sure to close the file!
+        std::cout << "\n[DONE] Trajectory Completed. Data saved to stalling_log.csv\n";
 
     } catch (std::exception& e) { std::cerr << "ERROR: " << e.what() << std::endl; }
     return 0;

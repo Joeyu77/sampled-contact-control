@@ -126,3 +126,31 @@ target_link_libraries(compliant_trajectory_tracking ${RTDE_LIBS})
 
 add_executable(pure_elastic_trajectory_tracking src/pure_elastic_trajectory_tracking.cpp)
 target_link_libraries(pure_elastic_trajectory_tracking ${RTDE_LIBS})
+
+add_executable(experiment0_zeroing src/experiment0_zeroing.cpp)
+# 注意这里：把 ur_rtde 改成了 ur_rtde::rtde
+target_link_libraries(experiment0_zeroing ${catkin_LIBRARIES} ur_rtde::rtde)
+
+# [EXP 1] 6D Impedance Precision Benchmark
+# [EXP 1] 6D Impedance Precision Benchmark
+# 修改点：确保路径指向 src/experiment1_benchmark.cpp
+add_executable(experiment1_benchmark src/experiment1_benchmark.cpp)
+
+# 确保链接了 catkin_LIBRARIES 以获得 ROS 相关支持，以及 ur_rtde
+target_link_libraries(experiment1_benchmark 
+    ${catkin_LIBRARIES} 
+    ur_rtde::rtde 
+    Threads::Threads
+)
+
+# 确保包含头文件目录
+target_include_directories(experiment1_benchmark PRIVATE include ${EIGEN3_INCLUDE_DIR})
+
+# [EXP 2] PBIC Peg-in-Hole Assembly
+add_executable(experiment2 src/experiment2.cpp)
+target_link_libraries(experiment2 
+    ${catkin_LIBRARIES} 
+    ur_rtde::rtde 
+    Threads::Threads
+)
+target_include_directories(experiment2 PRIVATE include ${EIGEN3_INCLUDE_DIR})

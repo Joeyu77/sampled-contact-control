@@ -6,6 +6,21 @@ project(ur_impedance_control)
 # C++ Standard: C++14 is required for ur_rtde compatibility
 set(CMAKE_CXX_STANDARD 14)
 
+option(SCC_BUILD_ROBOT "Build UR RTDE robot programs" ON)
+add_library(sampled_contact_compliance INTERFACE)
+target_include_directories(sampled_contact_compliance INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+add_executable(compliance_response src/compliance_response.cpp)
+target_link_libraries(compliance_response PRIVATE sampled_contact_compliance)
+include(CTest)
+if(BUILD_TESTING)
+  add_executable(test_compliance src/tests/test_compliance.cpp)
+  target_link_libraries(test_compliance PRIVATE sampled_contact_compliance)
+  add_test(NAME compliance_dynamics COMMAND test_compliance)
+endif()
+if(NOT SCC_BUILD_ROBOT)
+  return()
+endif()
+
 # Compiler Flags: Enable warnings to catch potential errors
 add_definitions("-Wall -Wextra")
 

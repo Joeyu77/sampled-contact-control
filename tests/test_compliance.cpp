@@ -1,4 +1,4 @@
-#include "AxisCompliance.hpp"
+#include <sampled_contact/axis_compliance.hpp>
 #include <algorithm>
 #include <cmath>
 #include <iostream>

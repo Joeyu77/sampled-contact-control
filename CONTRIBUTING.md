@@ -2,7 +2,7 @@
 
 Use a short branch name that describes the change, such as `feat/contact-control` or `fix/force-frame`. Write Conventional Commit subjects such as `feat(control): schedule damping by sample age`, `test(simulation): verify tool-frame signs` or `docs(readme): explain reproduction steps`.
 
-The default branch hosts the project overview and original hardware workspace. The current simulation series is under review in [PR #2](https://github.com/Joeyu77/sampled-contact-control/pull/2). Base follow-up work for this series on `feat/contact-control`.
+Start baseline changes from `main`. The default branch contains the C++ library, tests, UR16e simulation benchmark and optional hardware programs. The cross-arm damping study is under review in [PR #2](https://github.com/Joeyu77/sampled-contact-control/pull/2). Base follow-up work for that study on `feat/contact-control`.
 
 ## Reviewing a controller or robot model
 

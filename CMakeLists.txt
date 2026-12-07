@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.16)
+project(sampled_contact_control LANGUAGES CXX)
+include(CTest)
+include(cmake/ControlTargets.cmake)
+option(SCC_BUILD_ROBOT "Build laboratory UR RTDE programs (requires Eigen and ur_rtde)" OFF)
+if(SCC_BUILD_ROBOT)
+  add_subdirectory(hardware/ur_rtde)
+endif()

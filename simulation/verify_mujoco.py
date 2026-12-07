@@ -128,6 +128,7 @@ def write_csv(path, header, rows):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=ROOT/"simulation/results")
+    parser.add_argument("--reference-dir", type=Path, default=ROOT/"matlab/results")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     results, traces = [], []
@@ -146,11 +147,11 @@ def main():
                         traces.extend((pose, mode, ke, b, label, *row) for row in history)
     # Cross-check independently implemented MATLAB predictions. Both physics
     # timesteps must agree even in the admittance case near the unit circle.
-    with (ROOT/"matlab/results/delay_order.csv").open() as src:
+    with (args.reference_dir/"delay_order.csv").open() as src:
         grid = {(r["pose"],r["mode"],int(r["contact_N_m"])): r for r in csv.DictReader(src)}
-    with (ROOT/"matlab/results/damping_design.csv").open() as src:
+    with (args.reference_dir/"damping_design.csv").open() as src:
         designs = {(r["pose"],r["mode"],int(r["damping_Ns_m"])): r for r in csv.DictReader(src)}
-    with (ROOT/"matlab/results/stability.csv").open() as src:
+    with (args.reference_dir/"stability.csv").open() as src:
         masses = {r["pose"]: float(r["mass_kg"]) for r in csv.DictReader(src)}
     for pose, mode, ke, b, _, label, mass, rho in results:
         if abs(mass - masses[pose]) > 1e-7:

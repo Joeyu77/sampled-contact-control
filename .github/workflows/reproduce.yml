@@ -1,0 +1,37 @@
+name: Reproduce experiments
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      matlab:
+        description: Regenerate MATLAB R2025b reference data
+        type: boolean
+        default: true
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.10.8"
+      - run: uv run --locked python scripts/reproduce.py --suite offline
+  matlab:
+    if: github.event_name != 'workflow_dispatch' || inputs.matlab
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.10.8"
+      - uses: matlab-actions/setup-matlab@v3
+        with:
+          release: R2025bU5
+      - uses: matlab-actions/run-command@v3
+        with:
+          command: addpath('matlab'); out = fullfile(getenv('RUNNER_TEMP'),'contact-matlab'); run_contact_study(out);
+      - run: uv run --locked python scripts/reproduce.py --suite all --matlab-results "$RUNNER_TEMP/contact-matlab"

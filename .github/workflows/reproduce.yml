@@ -28,7 +28,10 @@ jobs:
       - uses: astral-sh/setup-uv@v7
         with:
           version: "0.10.8"
-      - uses: matlab-actions/setup-matlab@v2
+      - uses: matlab-actions/setup-matlab@v3
         with:
-          release: R2025b
-      - run: uv run --locked python scripts/reproduce.py --suite matlab
+          release: R2025bU5
+      - uses: matlab-actions/run-command@v3
+        with:
+          command: addpath('matlab'); out = fullfile(getenv('RUNNER_TEMP'),'contact-matlab'); run_contact_study(out); studyAgeDamping(out);
+      - run: uv run --locked python scripts/reproduce.py --suite all --matlab-results "$RUNNER_TEMP/contact-matlab"

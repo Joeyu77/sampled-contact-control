@@ -10,10 +10,10 @@ names = ["project_start","bent","raised"];
 normal = [0;0;1];
 mass = zeros(3,1);
 for i=1:3
-    [mass(i),J,~,points] = ur16eAxisModel(model,poses(i,:),normal);
+    [mass(i),J,~,points] = urAxisModel(model,poses(i,:),normal);
     % Directional finite-difference check of the TCP Jacobian.
     dq = [1 -2 3 -1 1 2]*1e-6;
-    [~,~,~,shifted] = ur16eAxisModel(model,poses(i,:)+dq,normal);
+    [~,~,~,shifted] = urAxisModel(model,poses(i,:)+dq,normal);
     assert(norm(shifted(:,end)-points(:,end)-J*dq')<1e-10);
 end
 dt = 0.008; b = 40; k = 200; servoHz = 12;

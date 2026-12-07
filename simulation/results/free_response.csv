@@ -1,0 +1,13 @@
+mode,policy,timing,matlab_t90_s,mujoco_t90_s
+impedance,robust_fixed,fresh,0.744,0.744
+impedance,robust_fixed,alternating,0.744,0.744
+impedance,robust_fixed,stale,0.744,0.744
+impedance,robust_scheduled,fresh,0.384,0.384
+impedance,robust_scheduled,alternating,0.632,0.632
+impedance,robust_scheduled,stale,0.84,0.84
+admittance,robust_fixed,fresh,0.768,0.768
+admittance,robust_fixed,alternating,0.768,0.768
+admittance,robust_fixed,stale,0.776,0.776
+admittance,robust_scheduled,fresh,0.424,0.424
+admittance,robust_scheduled,alternating,0.608,0.608
+admittance,robust_scheduled,stale,0.8,0.8

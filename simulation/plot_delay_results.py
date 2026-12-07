@@ -1,11 +1,14 @@
 """Plot independently simulated growth rates from validation.csv."""
+import argparse
 import csv
 from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
 
-folder = Path(__file__).resolve().parent / "results"
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--results", type=Path, default=Path(__file__).resolve().parent / "results")
+folder = parser.parse_args().results
 with (folder / "validation.csv").open() as stream:
     data = {(r["mode"], int(r["damping_Ns_m"]), r["pattern"]): float(r["rho_per_sample"])
             for r in csv.DictReader(stream) if np.isclose(float(r["physics_step_s"]), 0.0005)}

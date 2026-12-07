@@ -19,8 +19,9 @@ PATTERNS = {"alternating": [0, 1] * 4, "clustered": [0] * 4 + [1] * 4,
 
 
 class ContactTrial:
-    def __init__(self, pose, mode, stiffness, damping, substeps):
-        self.model = mj.MjModel.from_xml_path(str(ROOT / "matlab/model/ur16e.urdf"))
+    def __init__(self, pose, mode, stiffness, damping, substeps, *, stale_damping=None,
+                 servo_hz=12, robot="ur16e"):
+        self.model = mj.MjModel.from_xml_path(str(ROOT / "matlab/model" / f"{robot}.urdf"))
         self.data = mj.MjData(self.model)
         self.model.opt.gravity[:] = 0  # ideal gravity compensation
         self.model.opt.integrator = mj.mjtIntegrator.mjINT_RK4
@@ -28,6 +29,7 @@ class ContactTrial:
         self.substeps = substeps
         self.pose = np.deg2rad(POSES[pose])
         self.mode, self.stiffness, self.damping = mode, stiffness, damping
+        self.stale_damping = damping if stale_damping is None else stale_damping
         # In the pinned URDF the two fixed translations wrist_3 -> tool0 are zero.
         self.tip = self.model.body("wrist_3_link").id
         self.jac = np.zeros((3, 6))
@@ -40,7 +42,7 @@ class ContactTrial:
         inverse_times_j = np.linalg.solve(matrix, jac)
         self.mass = 1.0 / (jac @ inverse_times_j)
         self.lift = self.mass * inverse_times_j
-        self.wn = 2.0 * np.pi * 12.0
+        self.wn = 2.0 * np.pi * servo_hz
         self.command = 0.0
 
     def normal_jacobian(self):
@@ -81,14 +83,17 @@ class ContactTrial:
                 v = self.normal_jacobian() @ data.qvel
                 fresh = self.force(x)
                 age = pattern[sample % len(pattern)]
+                if age not in (0, 1):
+                    raise ValueError("Force sample age must be zero or one period")
+                damping = self.stale_damping if age else self.damping
                 sensed = previous_force if age else fresh
                 previous_force = fresh
                 if self.mode == "impedance":
                     ratio = self.mass / 2
-                    self.command = ratio * (-200*x - self.damping*v) + (ratio-1)*sensed
+                    self.command = ratio * (-200*x - damping*v) + (ratio-1)*sensed
                 else:
                     velocity = ((2*velocity + PERIOD*(sensed - 200*offset)) /
-                                (2 + PERIOD*self.damping + PERIOD**2*200))
+                                (2 + PERIOD*damping + PERIOD**2*200))
                     offset += PERIOD * velocity
                     self.command = offset
                 if record:
@@ -128,6 +133,7 @@ def write_csv(path, header, rows):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=ROOT/"simulation/results")
+    parser.add_argument("--reference-dir", type=Path, default=ROOT/"matlab/results")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     results, traces = [], []
@@ -146,11 +152,11 @@ def main():
                         traces.extend((pose, mode, ke, b, label, *row) for row in history)
     # Cross-check independently implemented MATLAB predictions. Both physics
     # timesteps must agree even in the admittance case near the unit circle.
-    with (ROOT/"matlab/results/delay_order.csv").open() as src:
+    with (args.reference_dir/"delay_order.csv").open() as src:
         grid = {(r["pose"],r["mode"],int(r["contact_N_m"])): r for r in csv.DictReader(src)}
-    with (ROOT/"matlab/results/damping_design.csv").open() as src:
+    with (args.reference_dir/"damping_design.csv").open() as src:
         designs = {(r["pose"],r["mode"],int(r["damping_Ns_m"])): r for r in csv.DictReader(src)}
-    with (ROOT/"matlab/results/stability.csv").open() as src:
+    with (args.reference_dir/"stability.csv").open() as src:
         masses = {r["pose"]: float(r["mass_kg"]) for r in csv.DictReader(src)}
     for pose, mode, ke, b, _, label, mass, rho in results:
         if abs(mass - masses[pose]) > 1e-7:

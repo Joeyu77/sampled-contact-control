@@ -11,7 +11,7 @@ import xacro
 REVISION = "024dc7653059ccc73c6bccab82c0890270040ac0"
 
 
-def export(checkout, output):
+def export(checkout, output, model):
     revision = subprocess.check_output(
         ["git", "-C", checkout, "rev-parse", "HEAD"], text=True
     ).strip()
@@ -27,7 +27,7 @@ def export(checkout, output):
                 xml = xml.replace("<xacro:ur_robot\n", '<xacro:ur_robot generate_ros2_control_tag="false"\n')
             path.write_text(xml, encoding="utf-8")
         expanded = xacro.process_file(str(root / "urdf/ur.urdf.xacro"),
-                                      mappings={"ur_type": "ur16e", "name": "ur16e"})
+                                      mappings={"ur_type": model, "name": model})
         robot = ET.fromstring(expanded.toxml())
     for child in list(robot):
         if child.tag not in {"link", "joint"}:
@@ -37,11 +37,14 @@ def export(checkout, output):
                 if element.tag in {"visual", "collision"}:
                     child.remove(element)
     ET.indent(robot)
-    ET.ElementTree(robot).write(output / "ur16e.urdf", encoding="utf-8", xml_declaration=True)
+    ET.ElementTree(robot).write(output / f"{model}.urdf", encoding="utf-8", xml_declaration=True)
     shutil.copyfile(checkout / "LICENSE", output / "LICENSE.upstream")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checkout", type=Path)
-    export(parser.parse_args().checkout, Path(__file__).resolve().parent)
+    parser.add_argument("--models", nargs="+", choices=["ur5e", "ur10e", "ur16e"], default=["ur16e"])
+    args = parser.parse_args()
+    for model in args.models:
+        export(args.checkout, Path(__file__).resolve().parent, model)

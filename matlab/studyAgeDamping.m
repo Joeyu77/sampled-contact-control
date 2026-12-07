@@ -20,9 +20,9 @@ for i=1:2
         gains=pairs(j,:);
         a=transition(mode,m,ke,0,gains(1),12); b=transition(mode,m,ke,1,gains(2),12);
         [rho,word]=worstWord(a,b,12);
-        [tFresh,overFresh]=freeStep(mode,m,gains,0);
-        tAlternating=freeStep(mode,m,gains,[0 1]);
-        tStale=freeStep(mode,m,gains,1);
+        [tFresh,overFresh]=freeForceStep(mode,m,gains,0,2,200,.008,12);
+        tAlternating=freeForceStep(mode,m,gains,[0 1],2,200,.008,12);
+        tStale=freeForceStep(mode,m,gains,1,2,200,.008,12);
         rows(end+1,:)={poses(i),mode,ke,policies(j),gains(1),gains(2),rho,...
             string(word),tFresh,tAlternating,tStale,overFresh}; %#ok<AGROW>
         if ismember(policies(j),["fixed40","robust_fixed","robust_scheduled"])
@@ -113,31 +113,4 @@ for j=1:size(products,3)
     if r>worst, worst=r; index=j; end
 end
 word=fliplr(dec2bin(index-1,n));
-end
-
-function [t90,overshoot]=freeStep(mode,m,gains,pattern)
-% Unit external force step from rest, including its direct action on the plant.
-dt=.008; md=2; k=200; wn=2*pi*12; x=[0;0]; z=0; v=0;
-equilibrium=1/k;
-if mode=="admittance"
-    kp=m*wn^2; equilibrium=equilibrium+1/kp;
-    P=expm(dt*[0 1 0;-wn^2 -2*wn 1/m;0 0 0]);
-end
-y=zeros(1,500);
-for i=1:numel(y)
-    age=pattern(1+mod(i-1,numel(pattern))); b=gains(age+1);
-    sensed=double(i>1 || age==0);
-    if mode=="impedance"
-        u=(m/md)*(-k*x(1)-b*x(2))+(m/md-1)*sensed;
-        acc=(1+u)/m;
-        x=x+[dt*x(2)+dt^2*acc/2;dt*acc];
-    else
-        v=(md*v+dt*(sensed-k*z))/(md+dt*b+dt^2*k);
-        z=z+dt*v;
-        x=P(1:2,:)*[x;kp*z+1];
-    end
-    y(i)=x(1)/equilibrium;
-end
-assert(abs(y(end)-1)<.001,'Free step did not settle');
-t90=dt*find(y>=.9,1); overshoot=100*max(0,max(y)-1);
 end

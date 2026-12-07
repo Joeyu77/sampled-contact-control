@@ -7,6 +7,12 @@ uv run --locked python scripts/reproduce.py --suite offline
 uv run --locked python scripts/reproduce.py --suite all
 ```
 
+## Controller parameters on a common plant
+
+With uv and MATLAB R2025b on PATH, run `uv run --locked python scripts/reproduce.py --suite parameters` to regenerate the 1,458-row MATLAB grid and 48 servo/damping cases, replay the 19 MuJoCo cases and render the mass-ratio figure. This suite runs independently of the robot models and C++ build. See [controller parameters and results](controller-parameters.md) for equations, gain-selection constraints and uncertainty bounds.
+
+## Full and offline suites
+
 Each invocation creates and prints a new directory in `build/reproductions/`. Use `--output PATH` to choose another parent. The offline suite builds the C++ library example and tests, writes its pulse trace, runs MuJoCo against published MATLAB predictions, and regenerates the figures. The full suite first regenerates the MATLAB tables and uses those new tables for the MuJoCo comparison. To run only the MATLAB stage, select `--suite matlab`.
 
 The runner compares CSV headers, row counts, categorical fields and numerical results to the committed baselines (relative tolerance 2×10⁻⁶, absolute 10⁻⁸). Equally maximizing periodic sequences can differ with eigensolver rounding. Their radii are compared, and the selected sequences for the cross-engine checks are replayed. The independent MATLAB/MuJoCo comparison permits an absolute growth-factor difference of 5×10⁻⁵ and checks the side of the stability boundary. Free-space response times must agree to one 8 ms control period. The plots are regenerated from these tables.

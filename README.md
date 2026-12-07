@@ -1,14 +1,22 @@
 # Sampled Contact Control
 
-**Impedance and admittance control for robot arms with delayed force feedback.** Why can the same controller damp contact on a UR5e and amplify it on a UR16e? This project compares robot dynamics, sensing delays and damping policies using C++14, MATLAB and MuJoCo.
+**How do virtual mass, damping, stiffness and sampling period determine contact stability?** This project compares force-output impedance and motion-output admittance control under delayed force feedback, using MATLAB and an independent MuJoCo simulation.
+
+The controller study holds the physical plant at 3 kg and evaluates 1,458 parameter combinations. One admittance controller damps disturbances with either constant sensor age. Repeating five stale samples followed by three fresh ones gives a growing mode of 6.79% per cycle. A further 48 cases measure the response-time cost of stabilizing hard contact through virtual damping and servo tuning. The study publishes the switching sequence, growth bounds, held-out conditions and reproduction command. [Controller parameters and results / 控制律与参数研究](https://github.com/Joeyu77/sampled-contact-control/blob/eb225eee0d2dcd717f8a8201a04c2211203ab15e/docs/controller-parameters.md) · [Draft research PR](https://github.com/Joeyu77/sampled-contact-control/pull/2)
+
+To reproduce this experiment, check out `feat/contact-control` and run `uv run --locked python scripts/reproduce.py --suite parameters` with base MATLAB R2025b on PATH. The UR model comparison below applies the controls to a separate robot-dependent experiment.
 
 [Research code](https://github.com/Joeyu77/sampled-contact-control/tree/feat/contact-control) · [Reproduction guide](https://github.com/Joeyu77/sampled-contact-control/blob/feat/contact-control/docs/reproduction.md) · [Model comparison and data](https://github.com/Joeyu77/sampled-contact-control/blob/feat/contact-control/docs/age-damping.md)
+
+![Bounds on growth per sample as virtual mass and contact stiffness change](https://raw.githubusercontent.com/Joeyu77/sampled-contact-control/eb225eee0d2dcd717f8a8201a04c2211203ab15e/simulation/results/parameter-bounds.png)
+
+*Each segment bounds growth per sample. An upper endpoint below 1 guarantees local decay for all allowed sample sequences in the model. A lower endpoint above 1 identifies a repeating sequence with growth.*
+
+## What changes when you switch arms?
 
 ![Contact stability across UR5e, UR10e and UR16e models and the effect of measurement age on UR16e response time](docs/media/arm-comparison.png)
 
 *Left: under the same joint angles and a 40 kN/m normal contact, values below 1 indicate locally decaying perturbations. Right: time to reach 90% of free-space displacement after a force step. Each sample is either current or one 8 ms period old.*
-
-## What changes when you switch arms?
 
 | UR model | Apparent mass along the contact normal | Worst growth factor, fixed damping 40 | Worst growth factor, age-scheduled damping |
 | --- | ---: | ---: | ---: |

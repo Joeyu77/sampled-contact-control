@@ -30,6 +30,8 @@ uv run --locked python scripts/reproduce.py --suite offline
 
 With MATLAB R2025b on PATH, replace `--suite offline` with `--suite all` to regenerate the analytical reference tables before the independent simulator checks. Each run writes to its own directory under `build/reproductions/`.
 
+To reproduce the exact tables on this page, run `git switch --detach 955c717923d9026b87660f294685dffe44c99c6d` in the research checkout before running the suite. [Draft research PR](https://github.com/Joeyu77/sampled-contact-control/pull/2) · [Contribution guide](CONTRIBUTING.md)
+
 | To explore | Start here |
 | --- | --- |
 | Use the force-output impedance law or the motion-output admittance law | [C++ controller](https://github.com/Joeyu77/sampled-contact-control/blob/feat/contact-control/include/sampled_contact/axis_compliance.hpp) |

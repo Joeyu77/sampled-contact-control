@@ -15,7 +15,7 @@ The runner compares CSV headers, row counts, categorical fields and numerical re
 | --- | --- |
 | [include/sampled_contact](../include/sampled_contact) | Header-only control laws. Positive force and displacement share one task-space axis. No dependency on a robot model or simulator. |
 | [examples](../examples), [tests](../tests) | A force-pulse example and analytical tests. CMake consumers can link `sampled_contact::compliance`. |
-| [src/ur_impedance_control](../src/ur_impedance_control) | Original UR RTDE hardware programs. They are opt-in with `-DSCC_BUILD_ROBOT=ON` and require Eigen and ur_rtde. |
+| [hardware/ur_rtde](../hardware/ur_rtde) | Original UR RTDE hardware programs. They are opt-in with `-DSCC_BUILD_ROBOT=ON` and require Eigen and ur_rtde. |
 | [matlab](../matlab) | Robot apparent mass, sampled contact dynamics, parameter selection and enumerated stability tests. |
 | [simulation](../simulation) | Independent six-joint MuJoCo dynamics, free-space trials and plots. |
 | [scripts/reproduce.py](../scripts/reproduce.py) | Build and experiment orchestration, output isolation and baseline comparison. |

@@ -1,5 +1,7 @@
 # ur_impedance_control
 
+This is the historical laboratory write-up. Directory names and ROS commands below refer to the original workspace. For the current source layout and CMake build, see the [hardware guide](../hardware/ur_rtde/README.md).
+
 ## 中文说明
 
 `ur_impedance_control` 是一个基于 ROS 2 Humble、C++ 和 RTDE 的 UR 机器人阻抗控制工程。

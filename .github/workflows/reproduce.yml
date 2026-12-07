@@ -21,7 +21,7 @@ jobs:
           version: "0.10.8"
       - run: uv run --locked python scripts/reproduce.py --suite offline
   matlab:
-    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.matlab)
+    if: github.event_name != 'workflow_dispatch' || inputs.matlab
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4

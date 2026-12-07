@@ -18,9 +18,29 @@
 
 The same UR16e-tuned gains suppressed growth in the UR10e and UR16e simulations. The UR5e already showed decay with the original controller. On the UR16e, current force readings gave a 384 ms impedance response with scheduled damping versus 744 ms with robust fixed damping. Consistently stale readings reversed the trade-off: 840 ms versus 744 ms. These are local, unloaded-model results at the specified pose. [Experiment protocol](https://github.com/Joeyu77/sampled-contact-control/blob/feat/contact-control/docs/age-damping.md)
 
-## Reproduce the results
+## Run the baseline from main
 
-The research implementation is available on the review branch. Start with Git, uv, CMake ≥ 3.20, Ninja and a C++14 compiler. The offline command builds and tests the controller, runs the three robot models headlessly in MuJoCo, and checks numerical results against the published data.
+The default checkout builds the hardware-independent C++ controllers and reproduces the UR16e sampled-contact benchmark. Install uv, CMake ≥ 3.20, Ninja and a C++14 compiler, then run:
+
+```sh
+git clone https://github.com/Joeyu77/sampled-contact-control.git
+cd sampled-contact-control
+uv run --locked python scripts/reproduce.py --suite offline
+```
+
+Add base MATLAB R2025b to PATH and use `--suite all` to regenerate the analytical reference tables before running MuJoCo. Each run creates a new output directory and checks numerical results against the committed data. [Baseline reproduction](docs/reproduction.md) · [Baseline findings](docs/contact-stability.md)
+
+| Directory | What belongs there |
+| --- | --- |
+| [include/sampled_contact](include/sampled_contact) | Public C++ controller API |
+| [examples](examples) and [tests](tests) | Minimal force-pulse example and analytical tests |
+| [matlab](matlab) and [simulation](simulation) | Analytical model, independent MuJoCo dynamics and reference data |
+| [scripts](scripts) | Reproduction entry point |
+| [hardware/ur_rtde](hardware/ur_rtde) | Opt-in UR hardware adapter, laboratory programs and diagnostics |
+
+## Reproduce the three-arm comparison
+
+The review branch adds sample-age damping and two more robot models to the baseline. In a fresh directory:
 
 ```sh
 git clone --branch feat/contact-control https://github.com/Joeyu77/sampled-contact-control.git
@@ -29,6 +49,8 @@ uv run --locked python scripts/reproduce.py --suite offline
 ```
 
 With MATLAB R2025b on PATH, replace `--suite offline` with `--suite all` to regenerate the analytical reference tables before the independent simulator checks. Each run writes to its own directory under `build/reproductions/`.
+
+To reproduce the exact tables on this page, run `git switch --detach 955c717923d9026b87660f294685dffe44c99c6d` in the research checkout before running the suite. [Draft research PR](https://github.com/Joeyu77/sampled-contact-control/pull/2) · [Contribution guide](CONTRIBUTING.md)
 
 | To explore | Start here |
 | --- | --- |

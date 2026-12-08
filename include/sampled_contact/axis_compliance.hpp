@@ -62,4 +62,22 @@ private:
     double mass_, damping_, stiffness_;
 };
 
+// Select the calibrated damping from the acquisition age of this force sample.
+// The caller keeps the same Motion state across changes of sample age.
+class SampleAgeCompliance {
+public:
+    SampleAgeCompliance(double mass, double fresh_damping, double stale_damping,
+                        double stiffness)
+        : fresh_(mass, fresh_damping, stiffness), stale_(mass, stale_damping, stiffness) {}
+
+    const AxisCompliance& forSampleAge(int age_samples) const {
+        if (age_samples == 0) return fresh_;
+        if (age_samples == 1) return stale_;
+        throw std::invalid_argument("Expected a force sample from this or the previous period");
+    }
+
+private:
+    AxisCompliance fresh_, stale_;
+};
+
 }  // namespace sampled_contact

@@ -33,5 +33,5 @@ jobs:
           release: R2025bU5
       - uses: matlab-actions/run-command@v3
         with:
-          command: addpath('matlab'); out = fullfile(getenv('RUNNER_TEMP'),'contact-matlab'); run_contact_study(out);
+          command: addpath('matlab'); out = fullfile(getenv('RUNNER_TEMP'),'contact-matlab'); studyControllerParameters(out); studyEndpointAdmittance(out); run_contact_study(out); studyAgeDamping(out);
       - run: uv run --locked python scripts/reproduce.py --suite all --matlab-results "$RUNNER_TEMP/contact-matlab"

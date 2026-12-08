@@ -72,6 +72,28 @@ void energyBalance() {
         x = next;
     }
 }
+
+void sampleAgeDamping() {
+    const sampled_contact::SampleAgeCompliance policy(2, 40, 60, 200);
+    sampled_contact::Motion offset{0.001, 0.012};
+    for (int age : {0, 1, 1, 0}) {
+        const double damping = age == 0 ? 40.0 : 60.0;
+        const auto& controller = policy.forSampleAge(age);
+        near(controller.impedanceForce(offset, {}, 0, 0, 2),
+             -200*offset.position - damping*offset.velocity, 1e-12, "scheduled effort");
+        const double v = (2*offset.velocity + 0.008*(1 - 200*offset.position))
+                       / (2 + damping*0.008 + 200*0.008*0.008);
+        const auto next = controller.admittanceStep(offset, 1, 0.008);
+        near(next.velocity, v, 1e-12, "scheduled admittance velocity");
+        near(next.position, offset.position+0.008*v, 1e-12, "state continuity");
+        offset = next;
+    }
+    for (int age : {-1, 2}) {
+        try { policy.forSampleAge(age); }
+        catch (const std::invalid_argument&) { continue; }
+        throw std::runtime_error("Unexpected sample age accepted");
+    }
+}
 }
 
 int main() {
@@ -79,6 +101,7 @@ int main() {
         mechanics();
         pulseResponse();
         energyBalance();
+        sampleAgeDamping();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

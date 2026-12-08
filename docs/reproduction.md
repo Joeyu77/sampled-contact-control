@@ -11,6 +11,8 @@ uv run --locked python scripts/reproduce.py --suite all
 
 With uv and MATLAB R2025b on PATH, run `uv run --locked python scripts/reproduce.py --suite parameters` to regenerate the 1,458-row MATLAB grid and 48 servo/damping cases, replay the 19 MuJoCo cases and render the mass-ratio figure. This suite runs independently of the robot models and C++ build. See [controller parameters and results](controller-parameters.md) for equations, gain-selection constraints and uncertainty bounds.
 
+For fixed actual endpoint compliance under servo identification error, run `uv run --locked python scripts/reproduce.py --suite endpoint`. This separate MATLAB and MuJoCo study reproduces the controller search, continuous uncertainty bounds and force-step trials. [Endpoint study and assumptions](endpoint-admittance.md)
+
 ## Full and offline suites
 
 Each invocation creates and prints a new directory in `build/reproductions/`. Use `--output PATH` to choose another parent. The offline suite builds the C++ library example and tests, writes its pulse trace, runs MuJoCo against published MATLAB predictions, and regenerates the figures. The full suite first regenerates the MATLAB tables and uses those new tables for the MuJoCo comparison. To run only the MATLAB stage, select `--suite matlab`.

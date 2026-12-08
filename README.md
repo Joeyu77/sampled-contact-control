@@ -2,6 +2,8 @@
 
 **How do virtual mass, damping, stiffness and sampling period determine contact stability?** This project compares force-output impedance and motion-output admittance control under delayed force feedback, using MATLAB and an independent MuJoCo simulation.
 
+**Fixed endpoint compliance under servo uncertainty.** At 5 mm/N actual endpoint compliance, a 1 N force step reaches 90% by 688 ms with fresh or one-period-old feedback. The design retains local stability at both 8 and 24 kN/m for ±10% servo natural-frequency and ±20% damping-ratio errors. Run `uv run --locked python scripts/reproduce.py --suite endpoint` on this research branch. [Controller, certificates and MuJoCo validation](docs/endpoint-admittance.md)
+
 The controller study holds the physical plant at 3 kg and evaluates 1,458 parameter combinations. One admittance controller damps disturbances with either constant sensor age. Repeating five stale samples followed by three fresh ones gives a growing mode of 6.79% per cycle. A further 48 cases measure the response-time cost of stabilizing hard contact through virtual damping and servo tuning. The study publishes the switching sequence, growth bounds, held-out conditions and reproduction command. [Controller parameters and results / 控制律与参数研究](https://github.com/Joeyu77/sampled-contact-control/blob/eb225eee0d2dcd717f8a8201a04c2211203ab15e/docs/controller-parameters.md) · [Draft research PR](https://github.com/Joeyu77/sampled-contact-control/pull/2)
 
 To reproduce this experiment, check out `feat/contact-control` and run `uv run --locked python scripts/reproduce.py --suite parameters` with base MATLAB R2025b on PATH. The UR model comparison below applies the controls to a separate robot-dependent experiment.

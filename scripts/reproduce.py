@@ -28,6 +28,12 @@ def compare(reference, actual):
                 observed = new[key]
                 if observed == expected:
                     continue
+                # Quadratic certificates are nonunique. MATLAB bounds the entire
+                # box and MuJoCo independently checks each regenerated metric.
+                if (actual.name, key) in {("endpoint_designs.csv", "bound"),
+                                          ("endpoint_validation.csv", "sampled_norm")}:
+                    if 0 < float(observed) < 1 and 0 < float(expected) < 1:
+                        continue
                 # Tied periodic products may have different maximizers.
                 # Compare the attained radius; MuJoCo separately replays the selected words.
                 if key in {"worst_word_12","worst_pattern_16"} or (key == "pattern" and actual.name == "age_validation.csv"):
@@ -43,7 +49,7 @@ def compare(reference, actual):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--suite", choices=["all","offline","matlab","parameters"], default="all",
+    parser.add_argument("--suite", choices=["all","offline","matlab","parameters","endpoint"], default="all",
                         help="parameters studies virtual dynamics on a common mass; offline uses archived MATLAB data")
     parser.add_argument("--output", type=Path, default=ROOT/"build/reproductions")
     parser.add_argument("--matlab-results", type=Path,
@@ -53,20 +59,27 @@ def main():
     output = Path(tempfile.mkdtemp(prefix="run-", dir=args.output.resolve()))
     print(f"Results: {output}", flush=True)
     refs = ROOT/"matlab/results"
-    if args.suite in ("all","matlab","parameters"):
+    if args.suite in ("all","matlab","parameters","endpoint"):
         if args.matlab_results is None:
             refs = output/"matlab"
             escaped = refs.as_posix().replace("'", "''")
-            command=f"addpath('matlab'); studyControllerParameters('{escaped}');"
-            if args.suite != "parameters":
-                command+=f" run_contact_study('{escaped}'); studyAgeDamping('{escaped}');"
+            studies = {
+                "parameters": ["studyControllerParameters"],
+                "endpoint": ["studyEndpointAdmittance"],
+            }.get(args.suite, ["studyControllerParameters", "studyEndpointAdmittance",
+                               "run_contact_study", "studyAgeDamping"])
+            command = "addpath('matlab'); " + " ".join(f"{name}('{escaped}');" for name in studies)
             run("matlab","-batch",command)
         else:
             refs = args.matlab_results.resolve(strict=True)
-        pattern = "parameter_*.csv" if args.suite == "parameters" else "*.csv"
+        pattern = {"parameters": "parameter_*.csv", "endpoint": "endpoint_*.csv"}.get(args.suite, "*.csv")
         for source in sorted((ROOT/"matlab/results").glob(pattern)):
             compare(source, refs/source.name)
     simulation=output/"simulation"
+    if args.suite in ("all","offline","endpoint"):
+        run(sys.executable, ROOT/"simulation/verify_endpoint.py", "--reference-dir", refs,
+            "--output", simulation)
+        compare(ROOT/"simulation/results/endpoint_validation.csv", simulation/"endpoint_validation.csv")
     if args.suite in ("all","offline","parameters"):
         run(sys.executable,ROOT/"simulation/verify_parameter_bounds.py","--reference-dir",refs,"--output",simulation)
         compare(ROOT/"simulation/results/parameter_bounds.csv",simulation/"parameter_bounds.csv")
